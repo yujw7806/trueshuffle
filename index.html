@@ -1,0 +1,3116 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrueShuffle - 유튜브 완전 무작위 셔플 플레이어</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Fonts: Inter + Noto Sans KR -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans KR', 'sans-serif'],
+          },
+          animation: {
+            'eq-1': 'eq 0.9s ease-in-out infinite',
+            'eq-2': 'eq 0.6s ease-in-out infinite 0.15s',
+            'eq-3': 'eq 0.8s ease-in-out infinite 0.3s',
+          },
+          keyframes: {
+            eq: {
+              '0%, 100%': { height: '25%' },
+              '50%': { height: '100%' },
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* 커스텀 스크롤바 및 슬라이더 미세 스타일링 */
+    body {
+      font-family: 'Inter', 'Noto Sans KR', sans-serif;
+      background-color: #09090b;
+      color: #f4f4f5;
+      overflow-x: hidden;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #18181b;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #3f3f46;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #52525b;
+    }
+
+    /* 레인지 슬라이더 커스텀 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #27272a;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 14px;
+      width: 14px;
+      border-radius: 9999px;
+      background: #818cf8;
+      margin-top: -4px;
+      box-shadow: 0 0 10px rgba(129, 140, 248, 0.5);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+      background: #a5b4fc;
+    }
+
+    /* 숨겨진 추출용 YouTube 플레이어 (화면 밖 배치, playback 안정성 유지) */
+    #yt-extractor-wrap {
+      position: fixed;
+      left: -9999px;
+      top: -9999px;
+      width: 240px;
+      height: 160px;
+      opacity: 0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-zinc-950 text-zinc-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-200">
+
+  <!-- 숨겨진 재생목록 ID 추출용 플레이어 -->
+  <div id="yt-extractor-wrap" aria-hidden="true">
+    <div id="yt-extractor-player"></div>
+  </div>
+
+  <!-- 토스트 알림 컨테이너 -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"></div>
+
+  <!-- 메인 앱 컨테이너 -->
+  <div class="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-5">
+
+    <!-- 상단 헤더 바 -->
+    <header class="bg-zinc-900/90 backdrop-blur-md border border-zinc-800/80 rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-xl">
+      <!-- 로고 & 브랜드 -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-emerald-400 flex items-center justify-center shadow-lg shadow-indigo-500/20 shrink-0">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">TrueShuffle</h1>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">중복 ZERO</span>
+            <span id="autosave-badge" title="재생목록과 진행상황이 자동으로 저장됩니다" class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-zinc-800/90 text-zinc-400 border border-zinc-700/70 transition">
+              <span id="autosave-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+              <span id="autosave-text">불러오는 중...</span>
+            </span>
+          </div>
+          <p class="text-xs text-zinc-400 hidden sm:block">원래 순서대로 듣다가 원할 때 버튼 하나로 완전 무작위 셔플하는 게임용 플레이어</p>
+        </div>
+      </div>
+
+      <!-- 재생목록 선택 & 주요 액션 버튼 -->
+      <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+        <!-- 플레이리스트 셀렉터 -->
+        <div class="flex items-center gap-1.5 flex-1 sm:flex-initial min-w-[160px]">
+          <select id="playlist-select" class="w-full sm:w-48 bg-zinc-950 border border-zinc-700/80 hover:border-zinc-600 rounded-xl px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition">
+          </select>
+          <button id="btn-new-playlist" title="새 재생목록 만들기" class="p-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+          </button>
+          <button id="btn-rename-playlist" title="재생목록 이름 변경" class="p-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+            </svg>
+          </button>
+          <button id="btn-delete-playlist" title="현재 재생목록 삭제" class="p-2.5 rounded-xl bg-zinc-800 hover:bg-rose-500/20 hover:text-rose-400 text-zinc-400 transition shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- 곡 추가/가져오기 버튼 -->
+        <button id="btn-open-import" class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>재생목록 가져오기</span>
+        </button>
+
+        <!-- 백업 / 복원 -->
+        <button id="btn-open-backup" title="데이터 백업 / 복원" class="p-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 구글 사이트 등 임시 도메인 임베드 환경 경고 배너 -->
+    <div id="ephemeral-host-banner" class="hidden bg-amber-950/60 border border-amber-500/40 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-amber-100 shadow-lg">
+      <div class="flex items-start gap-2.5">
+        <span class="text-amber-400 text-base leading-none mt-0.5 shrink-0">⚠️</span>
+        <div class="leading-relaxed">
+          <strong class="text-amber-300">구글 사이트(임시 주소)에서는 새로고침 시 저장이 초기화됩니다.</strong>
+          <p class="text-xs text-amber-200/80 mt-0.5">
+            구글 사이트는 페이지를 열 때마다 내부 주소를 랜덤으로 바꾸기 때문에 브라우저 저장소가 유지되지 않습니다.
+            영구 자동 저장을 사용하려면 이 HTML 파일을 <strong>Netlify Drop</strong>이나 <strong>GitHub Pages</strong> 같은 고정 주소에 올려서 열어주세요!
+          </p>
+        </div>
+      </div>
+      <button id="btn-dismiss-host-banner" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 text-xs font-semibold shrink-0 self-end sm:self-center transition">
+        닫기
+      </button>
+    </div>
+
+    <!-- 메인 2단 그리드 -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- 좌측: 플레이어 + 컨트롤 + 셔플 엔진 대시보드 -->
+      <section class="lg:col-span-5 flex flex-col gap-4 lg:sticky lg:top-5">
+
+        <!-- 유튜브 플레이어 카드 -->
+        <div class="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-4 shadow-xl flex flex-col gap-4">
+          <!-- 상단 상태바 & 미니모드 토글 -->
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span id="round-badge" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                1회차 셔플
+              </span>
+              <span id="position-badge" class="text-xs font-medium text-zinc-400">
+                0 / 0 곡
+              </span>
+            </div>
+            <button id="btn-toggle-video" class="text-xs flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              <span id="video-mode-label">미니 화면</span>
+            </button>
+          </div>
+
+          <!-- 영상 영역 (유튜브 백그라운드 정지 방지를 위해 완전 display:none 하지 않고 크기만 축소) -->
+          <div id="video-wrapper" class="relative w-full aspect-video rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800 transition-all duration-300">
+            <div id="yt-main-player" class="w-full h-full"></div>
+            <!-- 빈 상태 오버레이 -->
+            <div id="player-empty-overlay" class="absolute inset-0 flex flex-col items-center justify-center bg-zinc-950/95 p-6 text-center z-10">
+              <div class="w-14 h-14 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center mb-3 text-indigo-400">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                </svg>
+              </div>
+              <p class="text-sm font-semibold text-zinc-200 mb-1">재생할 음악이 없습니다</p>
+              <p class="text-xs text-zinc-500">우측 상단 [재생목록 가져오기] 또는 예시 곡으로 시작해보세요.</p>
+            </div>
+          </div>
+
+          <!-- 현재 곡 제목 / 아티스트 -->
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <h2 id="now-playing-title" class="text-base sm:text-lg font-bold text-white truncate">
+                재생 중인 곡 없음
+              </h2>
+              <p id="now-playing-author" class="text-xs sm:text-sm text-zinc-400 truncate mt-0.5">
+                재생목록을 추가하고 셔플 재생을 시작하세요
+              </p>
+            </div>
+            <a id="now-playing-yt-link" href="#" target="_blank" rel="noopener noreferrer" title="유튜브에서 열기" class="hidden p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 shrink-0 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+              </svg>
+            </a>
+          </div>
+
+          <!-- 재생 진행바 (Seekbar) -->
+          <div class="flex flex-col gap-1.5">
+            <input id="seek-bar" type="range" min="0" max="100" value="0" step="0.5" class="w-full" />
+            <div class="flex items-center justify-between text-[11px] font-mono text-zinc-400">
+              <span id="time-current">0:00</span>
+              <span id="time-duration">0:00</span>
+            </div>
+          </div>
+
+          <!-- 재생 컨트롤 버튼 + 볼륨 -->
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <!-- 볼륨 컨트롤 -->
+            <div class="flex items-center gap-2 w-28 sm:w-32">
+              <button id="btn-mute" title="음소거 (M)" class="p-2 rounded-xl hover:bg-zinc-800 text-zinc-300 transition shrink-0">
+                <svg id="icon-vol-on" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                </svg>
+                <svg id="icon-vol-off" class="w-5 h-5 hidden text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+                </svg>
+              </button>
+              <input id="volume-slider" type="range" min="0" max="100" value="70" class="w-full" />
+            </div>
+
+            <!-- 중앙 이전/재생/다음 버튼 -->
+            <div class="flex items-center gap-2 sm:gap-3">
+              <button id="btn-prev" title="이전 곡 (← / P)" class="p-3 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 active:scale-95 text-zinc-200 transition">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
+                </svg>
+              </button>
+              <button id="btn-play-pause" title="재생 / 일시정지 (Space)" class="p-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white shadow-lg shadow-indigo-600/30 transition">
+                <svg id="icon-play" class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+                <svg id="icon-pause" class="w-6 h-6 hidden" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                </svg>
+              </button>
+              <button id="btn-next" title="다음 곡 (→ / N)" class="p-3 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 active:scale-95 text-zinc-200 transition">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+                </svg>
+              </button>
+            </div>
+
+            <!-- 다음 곡 빠른 셔플 아이콘 -->
+            <div class="flex items-center justify-end w-28 sm:w-32">
+              <button id="btn-toggle-shuffle" title="셔플 켜기 / 끄기 (S)" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700/70 text-xs font-semibold transition">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+                </svg>
+                <span id="btn-toggle-shuffle-label">셔플 꺼짐</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 완전 무작위 셔플 덱 대시보드 카드 -->
+        <div class="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-4 shadow-xl flex flex-col gap-3.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span id="deck-status-dot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
+              <h3 id="deck-mode-title" class="text-sm font-bold text-zinc-100">순차 재생 모드 (원래 순서)</h3>
+            </div>
+            <span id="shuffle-percent" class="text-xs font-mono font-bold text-emerald-400">0% 완료</span>
+          </div>
+
+          <!-- 회차 진행률 바 -->
+          <div class="w-full h-2.5 bg-zinc-950 rounded-full overflow-hidden border border-zinc-800">
+            <div id="shuffle-progress-bar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-500 rounded-full" style="width: 0%;"></div>
+          </div>
+
+          <!-- 통계 3칸 -->
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="bg-zinc-950/80 border border-zinc-800/80 rounded-xl p-2.5">
+              <p class="text-[11px] text-zinc-400">재생 완료</p>
+              <p id="stat-played" class="text-base font-bold text-zinc-200 mt-0.5">0</p>
+            </div>
+            <div class="bg-zinc-950/80 border border-zinc-800/80 rounded-xl p-2.5">
+              <p class="text-[11px] text-zinc-400">남은 미재생</p>
+              <p id="stat-remaining" class="text-base font-bold text-emerald-400 mt-0.5">0</p>
+            </div>
+            <div class="bg-zinc-950/80 border border-zinc-800/80 rounded-xl p-2.5">
+              <p class="text-[11px] text-zinc-400">전체 곡 수</p>
+              <p id="stat-total" class="text-base font-bold text-indigo-400 mt-0.5">0</p>
+            </div>
+          </div>
+
+          <!-- 셔플 모드 메인 토글 버튼 -->
+          <button id="btn-dashboard-toggle-shuffle" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white text-xs sm:text-sm font-bold shadow-lg shadow-indigo-600/20 transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+            </svg>
+            <span id="btn-dashboard-toggle-label">셔플 켜기 (완전 무작위 섞기)</span>
+          </button>
+
+          <!-- 셔플 액션 버튼 2개 -->
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-reshuffle-remaining" class="py-2.5 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span>남은 곡만 다시 섞기</span>
+            </button>
+            <button id="btn-full-reshuffle" class="py-2.5 px-3 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+              </svg>
+              <span>새 회차 전체 셔플</span>
+            </button>
+          </div>
+
+          <!-- 연결된 원본 재생목록 링크 표시 및 빠른 재불러오기 -->
+          <div id="linked-url-bar" class="hidden items-center justify-between gap-2 bg-zinc-950/90 border border-zinc-800/80 rounded-xl px-3 py-2">
+            <div class="min-w-0 flex-1">
+              <p class="text-[10px] text-zinc-500 font-semibold">연결된 유튜브 재생목록 (자동 저장됨)</p>
+              <p id="linked-url-text" class="text-[11px] text-zinc-300 font-mono truncate"></p>
+            </div>
+            <button id="btn-sync-linked-url" title="연결된 재생목록에서 새로 추가된 곡 확인하기" class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-indigo-600 text-zinc-200 hover:text-white text-[11px] font-semibold shrink-0 transition">
+              새 곡 동기화
+            </button>
+          </div>
+
+          <!-- 오류 자동 스킵 + 단축키 안내 -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-800/80 text-xs text-zinc-400">
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input id="chk-auto-skip" type="checkbox" checked class="w-4 h-4 rounded accent-indigo-500" />
+              <span>재생 불가 영상 자동 스킵</span>
+            </label>
+            <span class="text-[11px] text-zinc-500">단축키: Space(재생) · N/P(이동) · S(셔플 ON/OFF)</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 우측: 셔플 대기열 (Queue) 패널 -->
+      <section class="lg:col-span-7 bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-4 shadow-xl flex flex-col gap-3.5 min-h-[520px] lg:max-h-[calc(100vh-115px)]">
+
+        <!-- 검색 & 필터 바 -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <!-- 검색 입력 -->
+          <div class="relative flex-1">
+            <svg class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input id="queue-search" type="text" placeholder="노래 제목, 채널명, 영상 ID 검색..." class="w-full bg-zinc-950 border border-zinc-800 focus:border-indigo-500/70 rounded-xl pl-10 pr-4 py-2 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none transition" />
+          </div>
+
+          <!-- 현재 곡으로 스크롤 버튼 -->
+          <button id="btn-scroll-current" class="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition shrink-0 flex items-center justify-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+            </svg>
+            <span>현재 곡 위치</span>
+          </button>
+        </div>
+
+        <!-- 필터 탭 -->
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5 flex-wrap" id="queue-filter-tabs">
+            <button data-filter="all" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition">전체</button>
+            <button data-filter="upcoming" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-800/80 text-zinc-400 hover:text-zinc-200 transition">대기 중</button>
+            <button data-filter="played" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-800/80 text-zinc-400 hover:text-zinc-200 transition">재생 완료</button>
+            <button data-filter="error" class="filter-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-800/80 text-zinc-400 hover:text-zinc-200 transition">오류/스킵</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="metadata-loading-badge" class="hidden text-[11px] text-amber-400 flex items-center gap-1">
+              <svg class="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+              </svg>
+              <span>제목 불러오는 중...</span>
+            </span>
+            <button id="btn-clear-tracks" class="text-[11px] text-zinc-500 hover:text-rose-400 transition">목록 비우기</button>
+          </div>
+        </div>
+
+        <!-- 대기열 리스트 본문 -->
+        <div id="queue-list" class="flex-1 overflow-y-auto pr-1 flex flex-col gap-1.5 min-h-[340px]">
+          <!-- 동적 렌더링 -->
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 모달 1: 재생목록 가져오기 (Import Modal) -->
+  <!-- ========================================================= -->
+  <div id="import-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-6">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <!-- 모달 헤더 -->
+      <div class="flex items-center justify-between px-5 py-4 border-b border-zinc-800">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-white">유튜브 노래 / 재생목록 가져오기</h2>
+          <p class="text-xs text-zinc-400 mt-0.5">현재 선택된 재생목록에 중복을 제외하고 안전하게 추가됩니다.</p>
+        </div>
+        <button id="btn-close-import" class="p-2 rounded-xl hover:bg-zinc-800 text-zinc-400 hover:text-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 모달 탭 네비게이션 -->
+      <div class="flex border-b border-zinc-800 bg-zinc-950/60 px-3 pt-2 gap-1 overflow-x-auto">
+        <button data-import-tab="url" class="import-tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-indigo-500 text-indigo-300 bg-zinc-900 whitespace-nowrap transition">
+          1. 재생목록 링크 (간편)
+        </button>
+        <button data-import-tab="bulk" class="import-tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 whitespace-nowrap transition">
+          2. 링크 / JSON 대량 추가
+        </button>
+        <button data-import-tab="script" class="import-tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 whitespace-nowrap transition">
+          3. 200곡+ / 비공개 전체 추출
+        </button>
+        <button data-import-tab="api" class="import-tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 whitespace-nowrap transition">
+          4. YouTube API 키 (무제한)
+        </button>
+      </div>
+
+      <!-- 모달 탭 콘텐츠 -->
+      <div class="p-5 overflow-y-auto flex-1">
+
+        <!-- 탭 1: 재생목록 URL 간편 불러오기 (API 키 불필요) -->
+        <div id="import-panel-url" class="import-panel flex flex-col gap-4">
+          <div class="bg-indigo-500/10 border border-indigo-500/25 rounded-xl p-3.5 text-xs text-indigo-200 leading-relaxed">
+            <strong>별도의 로그인이나 API 키 없이</strong> 유튜브 재생목록 주소만 붙여넣으면 바로 가져옵니다!
+            <ul class="list-disc list-inside mt-1.5 text-indigo-200/80 space-y-0.5">
+              <li>재생목록이 <strong>공개</strong> 또는 <strong>일부 공개</strong> 상태여야 합니다.</li>
+              <li>유튜브 플레이어 기본 제한으로 최대 200곡까지 불러옵니다. (200곡 이상이거나 비공개 목록은 <strong>3번 탭</strong>을 이용하세요!)</li>
+            </ul>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <label class="text-xs font-semibold text-zinc-300">유튜브 재생목록 URL 또는 Playlist ID</label>
+            <input id="input-playlist-url" type="text" placeholder="예: https://www.youtube.com/playlist?list=PLxxxxxxxx..." class="w-full bg-zinc-950 border border-zinc-700 focus:border-indigo-500 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-500 focus:outline-none transition" />
+          </div>
+
+          <div id="url-import-status" class="hidden rounded-xl p-3 text-xs font-medium"></div>
+
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <button id="btn-fetch-playlist-url" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-lg shadow-indigo-600/20 transition flex items-center gap-2">
+              <span>재생목록 불러오기</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 탭 2: 개별 링크 / JSON 대량 붙여넣기 -->
+        <div id="import-panel-bulk" class="import-panel hidden flex flex-col gap-4">
+          <div class="text-xs text-zinc-300 leading-relaxed bg-zinc-950 border border-zinc-800 rounded-xl p-3.5">
+            유튜브 영상 링크(여러 줄), 영상 ID, 또는 <strong>3번 탭 추출기로 복사한 JSON 데이터</strong>를 한 번에 붙여넣으세요. 자동으로 모든 유튜브 영상을 찾아 추가합니다. (곡 수 제한 없음)
+          </div>
+
+          <textarea id="input-bulk-text" rows="8" placeholder="예시:
+https://www.youtube.com/watch?v=bM7SZ5SBzyY
+https://youtu.be/K4DyBUG242c
+또는 3번 탭에서 복사한 JSON 데이터를 그대로 붙여넣기(Ctrl+V) 하세요!" class="w-full bg-zinc-950 border border-zinc-700 focus:border-indigo-500 rounded-xl p-3.5 text-xs sm:text-sm font-mono text-zinc-100 placeholder-zinc-600 focus:outline-none transition"></textarea>
+
+          <div class="flex items-center justify-between gap-2">
+            <span id="bulk-detect-count" class="text-xs text-zinc-400">감지된 영상: 0개</span>
+            <button id="btn-import-bulk" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold shadow-lg shadow-emerald-600/20 transition">
+              목록에 모두 추가하기
+            </button>
+          </div>
+        </div>
+
+        <!-- 탭 3: 200곡+ / 비공개 재생목록 초간단 전체 추출기 -->
+        <div id="import-panel-script" class="import-panel hidden flex flex-col gap-4">
+          <div class="bg-emerald-500/10 border border-emerald-500/25 rounded-xl p-3.5 text-xs text-emerald-200 leading-relaxed">
+            <strong>내 재생목록에 노래가 300곡, 1000곡이 넘거나 '비공개' 재생목록인가요?</strong><br />
+            아래 3단계만 따라 하면 제목까지 깔끔하게 <strong>전부 한 번에</strong> 옮겨올 수 있습니다!
+          </div>
+
+          <ol class="text-xs sm:text-sm text-zinc-300 space-y-2.5 list-decimal list-inside">
+            <li>유튜브에서 내 재생목록 페이지를 열고, <strong>맨 아래까지 스크롤</strong>해서 모든 노래가 화면에 뜨게 합니다.</li>
+            <li>키보드 <kbd class="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono text-xs">F12</kbd>를 눌러 개발자 도구의 <strong>Console(콘솔)</strong> 탭을 연 뒤, 아래 코드를 복사해서 붙여넣고 Enter를 누르세요. <span class="text-zinc-500 text-xs">(붙여넣기가 막혀있다면 콘솔에 <code class="text-amber-300">allow pasting</code> 입력 후 Enter)</span></li>
+            <li>자동으로 모든 곡이 복사되면 이 창의 <strong>[2. 링크 / JSON 대량 추가]</strong> 탭에 붙여넣기(<kbd class="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-zinc-200 font-mono text-xs">Ctrl+V</kbd>) 하세요!</li>
+          </ol>
+
+          <div class="relative">
+            <pre id="extractor-snippet" class="bg-zinc-950 border border-zinc-800 rounded-xl p-3.5 text-[11px] font-mono text-indigo-300 overflow-x-auto leading-relaxed select-all">(() => {
+  const items = [...document.querySelectorAll('ytd-playlist-video-renderer')].map(el => {
+    const a = el.querySelector('a#video-title');
+    const ch = el.querySelector('#channel-name a, .ytd-channel-name a');
+    const m = a?.href?.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
+    return m ? { id: m[1], title: a.textContent.trim(), author: ch ? ch.textContent.trim() : '' } : null;
+  }).filter(Boolean);
+  const unique = [...new Map(items.map(i => [i.id, i])).values()];
+  const json = JSON.stringify(unique);
+  if (typeof copy === 'function') { copy(json); }
+  else if (navigator.clipboard) { navigator.clipboard.writeText(json); }
+  console.log(`✅ 총 ${unique.length}곡 복사 완료! TrueShuffle의 [2번 탭]에 Ctrl+V 하세요.`);
+})();</pre>
+            <button id="btn-copy-snippet" class="absolute top-2.5 right-2.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow transition">
+              코드 복사
+            </button>
+          </div>
+
+          <div class="flex justify-end">
+            <button id="btn-goto-bulk-tab" class="text-xs font-semibold text-indigo-400 hover:text-indigo-300 flex items-center gap-1 transition">
+              <span>복사 완료! 2번 탭으로 이동하기 →</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 탭 4: YouTube Data API v3 (선택 사항) -->
+        <div id="import-panel-api" class="import-panel hidden flex flex-col gap-4">
+          <div class="text-xs text-zinc-300 leading-relaxed bg-zinc-950 border border-zinc-800 rounded-xl p-3.5">
+            Google Cloud에서 발급받은 무료 <strong>YouTube Data API v3 키</strong>가 있다면, 200곡이 넘는 대형 공개 재생목록도 페이지네이션으로 제목과 함께 한 번에 불러올 수 있습니다. (키는 내 브라우저에만 저장됩니다.)
+          </div>
+
+          <div class="flex flex-col gap-3">
+            <div>
+              <label class="text-xs font-semibold text-zinc-300 block mb-1">YouTube Data API Key</label>
+              <input id="input-yt-api-key" type="password" placeholder="AIzaSy..." class="w-full bg-zinc-950 border border-zinc-700 focus:border-indigo-500 rounded-xl px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-zinc-300 block mb-1">유튜브 재생목록 URL 또는 ID</label>
+              <input id="input-api-playlist-url" type="text" placeholder="https://www.youtube.com/playlist?list=PL..." class="w-full bg-zinc-950 border border-zinc-700 focus:border-indigo-500 rounded-xl px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none" />
+            </div>
+          </div>
+
+          <div id="api-import-status" class="hidden rounded-xl p-3 text-xs font-medium"></div>
+
+          <div class="flex justify-end">
+            <button id="btn-fetch-via-api" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+              API로 전체 곡 불러오기
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 모달 2: 백업 / 복원 모달 -->
+  <!-- ========================================================= -->
+  <div id="backup-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-lg p-5 shadow-2xl flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold text-white">재생목록 데이터 백업 및 복원</h2>
+        <button id="btn-close-backup" class="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <p class="text-xs text-zinc-400 leading-relaxed">
+        모든 재생목록과 현재 셔플 진행 상태는 자동으로 저장되어 창을 닫았다 다시 열어도 그대로 유지됩니다. 기기를 바꾸거나 Google Sites 임베드를 새로 수정할 때를 대비해 JSON 백업 파일을 보관해 두면 안전합니다.
+      </p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button id="btn-export-json" class="py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>백업 파일(.json) 다운로드</span>
+        </button>
+        <label class="py-3 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-sm font-semibold transition flex items-center justify-center gap-2 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>백업 파일 불러오기</span>
+          <input id="input-restore-file" type="file" accept=".json" class="hidden" />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 모달 3: 커스텀 입력 / 확인 다이얼로그 (alert/confirm 대체) -->
+  <!-- ========================================================= -->
+  <div id="dialog-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-zinc-900 border border-zinc-800 rounded-2xl w-full max-w-md p-5 shadow-2xl flex flex-col gap-4">
+      <h3 id="dialog-title" class="text-base font-bold text-white">확인</h3>
+      <p id="dialog-message" class="text-sm text-zinc-300 leading-relaxed"></p>
+      <input id="dialog-input" type="text" class="hidden w-full bg-zinc-950 border border-zinc-700 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none" />
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button id="dialog-cancel" class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-sm font-medium transition">취소</button>
+        <button id="dialog-confirm" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- 메인 애플리케이션 JavaScript -->
+  <!-- ========================================================= -->
+  <script>
+    /**
+     * TrueShuffle - 완전 무작위 유튜브 재생목록 플레이어
+     *
+     * 핵심 알고리즘:
+     * 1. 암호학적 난수(crypto.getRandomValues) 기반 Fisher-Yates 셔플
+     * 2. '셔플 덱(deck) + 커서(cursor)' 구조:
+     *    - deck[0 .. cursor-1] : 이번 회차에 이미 재생된 곡 (절대 다시 안 나옴)
+     *    - deck[cursor]        : 현재 재생 중인 곡
+     *    - deck[cursor+1 .. n] : 앞으로 재생될 미재생 곡들
+     *    - 모든 곡을 다 들으면 새 회차(round++)로 전환하며 마지막 곡과 첫 곡이 겹치지 않게 재셔플
+     * 3. 다중 영구 저장:
+     *    - Gemini 프리뷰: 클라우드(Firestore) 저장
+     *    - Google Sites / 단독 HTML: 브라우저 IndexedDB + localStorage 이중 자동 저장
+     */
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'trueshuffle-default-app';
+
+    // 클라우드 저장소 런타임 핸들 (동적 로드)
+    let fbAuth = null;
+    let fbDb = null;
+    let fbUser = null;
+    let fbApi = null;
+    let cloudReady = false;
+
+    // 브라우저 영구 저장소 런타임 핸들 (Google Sites / 단독 HTML 실행 시 자동 사용)
+    let idb = null;
+    let browserDbReady = false;
+    let localStorageReady = false;
+    const IDB_NAME = 'TrueShuffleDB_v1';
+    const LS_KEY = 'TrueShuffleState_v1';
+    let stateLoaded = false;
+    let initialTrackRestored = false;
+    let saveInProgress = false;
+    let saveQueued = false;
+    const dirtyPlaylistIds = new Set();
+
+    // 인기 게임 브금(NCS 등 퍼가기 허용 공식 영상) 체험용 샘플
+    const SAMPLE_TRACKS = [
+      { id: 'bM7SZ5SBzyY', title: 'Alan Walker - Fade [NCS Release]', author: 'NoCopyrightSounds', status: 'ok' },
+      { id: 'K4DyBUG242c', title: 'Cartoon, Jéja - On & On (feat. Daniel Levi) [NCS Release]', author: 'NoCopyrightSounds', status: 'ok' },
+      { id: 'TW9d8vYrVFQ', title: 'Elektronomia - Sky High [NCS Release]', author: 'NoCopyrightSounds', status: 'ok' },
+      { id: 'J2X5mJ3HDYE', title: 'DEAF KEV - Invincible [NCS Release]', author: 'NoCopyrightSounds', status: 'ok' },
+      { id: 'p7ZsBPK656s', title: 'Disfigure - Blank [NCS Release]', author: 'NoCopyrightSounds', status: 'ok' },
+      { id: '6FNHe3kf8_s', title: 'Different Heaven - Nekozilla [NCS Release]', author: 'NoCopyrightSounds', status: 'ok' }
+    ];
+
+    // 전역 애플리케이션 상태
+    let appState = {
+      playlists: [],
+      activePlaylistId: null,
+      settings: {
+        volume: 70,
+        muted: false,
+        autoSkipErrors: true,
+        compactVideo: false,
+        apiKey: ''
+      }
+    };
+
+    // 런타임 상태 (저장 불필요)
+    let mainPlayer = null;
+    let extractorPlayer = null;
+    let ytApiReady = false;
+    let mainPlayerReady = false;
+    let extractorPlayerReady = false;
+    let currentFilter = 'all';
+    let searchQuery = '';
+    let isPlaying = false;
+    let seekTimer = null;
+    let isSeeking = false;
+    let consecutiveErrors = 0;
+    let metadataQueueRunning = false;
+    let extractorCallback = null;
+    let extractorTimeout = null;
+    let extractorPollTimer = null;
+    let seekSaveCounter = 0;
+    let autosaveResetTimer = null;
+
+    // ---------------------------------------------------------
+    // 1. 공통 유틸리티 · 암호학적 Fisher-Yates 셔플 · URL 파서
+    // ---------------------------------------------------------
+
+    /** 고유 ID 생성 */
+    function uid(prefix = 'id') {
+      return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    }
+
+    /** 편향 없는 암호학적 난수 정수 [0, maxExclusive) 생성 */
+    function cryptoRandomInt(maxExclusive) {
+      if (maxExclusive <= 1) return 0;
+      if (window.crypto && window.crypto.getRandomValues) {
+        const range = 0x100000000;
+        const limit = range - (range % maxExclusive);
+        const buf = new Uint32Array(1);
+        let r;
+        do {
+          window.crypto.getRandomValues(buf);
+          r = buf[0];
+        } while (r >= limit);
+        return r % maxExclusive;
+      }
+      return Math.floor(Math.random() * maxExclusive);
+    }
+
+    /**
+     * 완전 무작위 Fisher-Yates 셔플
+     * avoidFirstId가 지정되면 새 회차 첫 곡이 직전 마지막 곡과 겹치지 않도록 자동 스왑
+     */
+    function fisherYatesShuffle(arr, avoidFirstId = null) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = cryptoRandomInt(i + 1);
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      if (avoidFirstId && copy.length > 1 && copy[0] === avoidFirstId) {
+        const swapIdx = 1 + cryptoRandomInt(copy.length - 1);
+        [copy[0], copy[swapIdx]] = [copy[swapIdx], copy[0]];
+      }
+      return copy;
+    }
+
+    /** 초 단위 시간을 m:ss 또는 h:mm:ss 형식으로 변환 */
+    function formatTime(seconds) {
+      if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+      const s = Math.floor(seconds);
+      const hrs = Math.floor(s / 3600);
+      const mins = Math.floor((s % 3600) / 60);
+      const secs = s % 60;
+      if (hrs > 0) {
+        return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+      return `${mins}:${String(secs).padStart(2, '0')}`;
+    }
+
+    /** XSS 방지를 위한 HTML 이스케이프 */
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /** 유튜브 재생목록 URL 또는 ID에서 Playlist ID 추출 */
+    function extractPlaylistId(input) {
+      const text = (input || '').trim();
+      if (!text) return null;
+      const match = text.match(/[?&]list=([a-zA-Z0-9_-]+)/);
+      if (match) return match[1];
+      if (/^(PL|OLAK5uy_|RD|UU|LL|WL|FL)[a-zA-Z0-9_-]{8,}$/.test(text)) {
+        return text;
+      }
+      return null;
+    }
+
+    /** 단일 문자열에서 유튜브 Video ID(11자) 추출 */
+    function extractVideoId(input) {
+      const text = (input || '').trim();
+      if (!text) return null;
+      if (/^[a-zA-Z0-9_-]{11}$/.test(text)) return text;
+      const patterns = [
+        /[?&]v=([a-zA-Z0-9_-]{11})/,
+        /youtu\.be\/([a-zA-Z0-9_-]{11})/,
+        /youtube\.com\/(?:embed|shorts|live|v)\/([a-zA-Z0-9_-]{11})/
+      ];
+      for (const re of patterns) {
+        const m = text.match(re);
+        if (m) return m[1];
+      }
+      return null;
+    }
+
+    /** 대량 텍스트(여러 유튜브 링크 / 영상 ID / 3번 탭 JSON) 파싱 */
+    function parseBulkTracks(rawText) {
+      const text = (rawText || '').trim();
+      if (!text) return [];
+
+      // 1) 3번 탭 콘솔 추출기 JSON 배열 또는 백업 JSON 파싱 시도
+      if (text.startsWith('[') || text.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(text);
+          const list = Array.isArray(parsed)
+            ? parsed
+            : Array.isArray(parsed?.tracks)
+              ? parsed.tracks
+              : [];
+          if (list.length > 0) {
+            const seen = new Set();
+            const result = [];
+            for (const item of list) {
+              const id = typeof item === 'string'
+                ? extractVideoId(item)
+                : extractVideoId(item?.id || item?.videoId || item?.url || '');
+              if (!id || seen.has(id)) continue;
+              seen.add(id);
+              result.push({
+                id,
+                title: (typeof item === 'object' && item?.title) ? String(item.title).trim() : `YouTube 영상 (${id})`,
+                author: (typeof item === 'object' && item?.author) ? String(item.author).trim() : '',
+                status: 'ok'
+              });
+            }
+            if (result.length > 0) return result;
+          }
+        } catch (e) {
+          // JSON 형식이 아니면 일반 텍스트 파싱으로 진행
+        }
+      }
+
+      // 2) 일반 텍스트 / 링크 목록에서 모든 유튜브 영상 ID 추출
+      const seen = new Set();
+      const tracks = [];
+      const urlRegex = /(?:(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?[^\s]*?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/))([a-zA-Z0-9_-]{11})/g;
+      let match;
+      while ((match = urlRegex.exec(text)) !== null) {
+        const id = match[1];
+        if (!seen.has(id)) {
+          seen.add(id);
+          tracks.push({ id, title: `YouTube 영상 (${id})`, author: '', status: 'ok' });
+        }
+      }
+
+      // 3) 줄 단위로 11자리 영상 ID만 단독으로 입력된 경우도 함께 감지
+      const lines = text.split(/[\r\n,\s]+/);
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed) && !seen.has(trimmed)) {
+          seen.add(trimmed);
+          tracks.push({ id: trimmed, title: `YouTube 영상 (${trimmed})`, author: '', status: 'ok' });
+        }
+      }
+
+      return tracks;
+    }
+
+    /** iframe 환경에서도 안전하게 클립보드 복사 */
+    function copyTextToClipboard(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        ta.style.top = '-9999px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 2. 토스트 알림 & 커스텀 다이얼로그 (alert/confirm 대체)
+    // ---------------------------------------------------------
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const styles = {
+        info: 'bg-zinc-900/95 border-zinc-700 text-zinc-100',
+        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-100',
+        warning: 'bg-amber-950/95 border-amber-500/40 text-amber-100',
+        error: 'bg-rose-950/95 border-rose-500/40 text-rose-100'
+      };
+      const dotColors = {
+        info: 'bg-indigo-400',
+        success: 'bg-emerald-400',
+        warning: 'bg-amber-400',
+        error: 'bg-rose-400'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-start gap-2.5 px-4 py-3 rounded-xl border shadow-xl backdrop-blur-md text-xs sm:text-sm leading-snug transition-all duration-300 opacity-0 translate-y-2 ${styles[type] || styles.info}`;
+      toast.innerHTML = `
+        <span class="w-2 h-2 rounded-full mt-1.5 shrink-0 ${dotColors[type] || dotColors.info}"></span>
+        <span class="flex-1">${escapeHtml(message)}</span>
+      `;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('opacity-0', 'translate-y-2');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    function openDialog({ title = '확인', message = '', showInput = false, defaultValue = '', confirmText = '확인', danger = false }) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('dialog-modal');
+        const titleEl = document.getElementById('dialog-title');
+        const msgEl = document.getElementById('dialog-message');
+        const inputEl = document.getElementById('dialog-input');
+        const cancelBtn = document.getElementById('dialog-cancel');
+        const confirmBtn = document.getElementById('dialog-confirm');
+
+        titleEl.textContent = title;
+        msgEl.textContent = message;
+        confirmBtn.textContent = confirmText;
+        confirmBtn.className = danger
+          ? 'px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-semibold transition'
+          : 'px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition';
+
+        if (showInput) {
+          inputEl.classList.remove('hidden');
+          inputEl.value = defaultValue;
+        } else {
+          inputEl.classList.add('hidden');
+          inputEl.value = '';
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        if (showInput) {
+          setTimeout(() => {
+            inputEl.focus();
+            inputEl.select();
+          }, 50);
+        }
+
+        const cleanup = (result) => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          cancelBtn.removeEventListener('click', onCancel);
+          confirmBtn.removeEventListener('click', onConfirm);
+          inputEl.removeEventListener('keydown', onKeydown);
+          modal.removeEventListener('click', onBackdrop);
+          resolve(result);
+        };
+
+        const onCancel = () => cleanup(showInput ? null : false);
+        const onConfirm = () => {
+          if (showInput) {
+            const val = inputEl.value.trim();
+            cleanup(val || null);
+          } else {
+            cleanup(true);
+          }
+        };
+        const onKeydown = (e) => {
+          if (e.key === 'Enter') onConfirm();
+          else if (e.key === 'Escape') onCancel();
+        };
+        const onBackdrop = (e) => {
+          if (e.target === modal) onCancel();
+        };
+
+        cancelBtn.addEventListener('click', onCancel);
+        confirmBtn.addEventListener('click', onConfirm);
+        inputEl.addEventListener('keydown', onKeydown);
+        modal.addEventListener('click', onBackdrop);
+      });
+    }
+
+    // ---------------------------------------------------------
+    // 3. 영구 저장(클라우드 / 브라우저 IndexedDB / localStorage) 및 데이터 모델 관리
+    // ---------------------------------------------------------
+
+    /** 구글 사이트(Google Sites)처럼 새로고침마다 도메인이 바뀌는 임시 임베드 환경인지 감지 */
+    function isEphemeralEmbedHost() {
+      try {
+        const host = (window.location.hostname || '').toLowerCase();
+        const origin = (window.location.origin || '').toLowerCase();
+        return (
+          origin === 'null' ||
+          host.endsWith('googleusercontent.com') ||
+          host.includes('atari-embeds')
+        );
+      } catch (e) {
+        return true;
+      }
+    }
+
+    /** 상단 자동 저장 배지 상태 갱신 */
+    function setAutosaveStatus(status) {
+      const badge = document.getElementById('autosave-badge');
+      const dot = document.getElementById('autosave-dot');
+      const text = document.getElementById('autosave-text');
+      if (!badge || !dot || !text) return;
+
+      clearTimeout(autosaveResetTimer);
+
+      if (!cloudReady && isEphemeralEmbedHost() && status !== 'loading') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+        text.textContent = '구글 사이트 임시저장 (닫으면 초기화)';
+        badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-amber-950/70 text-amber-300 border border-amber-500/40 transition';
+        return;
+      }
+
+      if (status === 'loading') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
+        text.textContent = '불러오는 중...';
+        badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-zinc-800/90 text-amber-300 border border-amber-500/30 transition';
+      } else if (status === 'saving') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse';
+        text.textContent = '저장 중...';
+        badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-zinc-800/90 text-indigo-300 border border-indigo-500/40 transition';
+      } else if (status === 'saved') {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const label = cloudReady ? '클라우드 저장됨' : '브라우저 저장됨';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+        text.textContent = `${label} (${hh}:${mm})`;
+        badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-zinc-800/90 text-emerald-300 border border-emerald-500/40 transition';
+        autosaveResetTimer = setTimeout(() => {
+          badge.classList.remove('border-emerald-500/40', 'text-emerald-300');
+          badge.classList.add('border-zinc-700/70', 'text-zinc-400');
+        }, 2000);
+      } else if (status === 'error') {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-400';
+        text.textContent = '저장 오류';
+        badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-rose-950/60 text-rose-300 border border-rose-500/40 transition';
+      } else {
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+        text.textContent = '저장 불가 (백업 필요)';
+        badge.className = 'inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-amber-950/60 text-amber-300 border border-amber-500/40 transition';
+      }
+    }
+
+    /** 창을 닫는 직전에도 누락되지 않도록 localStorage에 즉시 동기 기록 */
+    function writeLocalStorageSync() {
+      if (!localStorageReady) return;
+      try {
+        const snapshot = {
+          activePlaylistId: appState.activePlaylistId,
+          settings: {
+            volume: appState.settings.volume,
+            muted: Boolean(appState.settings.muted),
+            autoSkipErrors: Boolean(appState.settings.autoSkipErrors),
+            compactVideo: Boolean(appState.settings.compactVideo),
+            apiKey: appState.settings.apiKey || ''
+          },
+          playlists: appState.playlists.map(serializePlaylist),
+          updatedAt: Date.now()
+        };
+        window.localStorage.setItem(LS_KEY, JSON.stringify(snapshot));
+      } catch (e) {
+        // 용량 초과 등은 IndexedDB가 대신 처리
+      }
+    }
+
+    /** 브라우저 영구 저장소(IndexedDB) 초기화 (Google Sites / 단독 HTML 환경 지원) */
+    function initBrowserDB() {
+      return new Promise((resolve) => {
+        if (!window.indexedDB) {
+          resolve(false);
+          return;
+        }
+        try {
+          const req = window.indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = (event) => {
+            const db = event.target.result;
+            if (!db.objectStoreNames.contains('meta')) {
+              db.createObjectStore('meta', { keyPath: 'key' });
+            }
+            if (!db.objectStoreNames.contains('playlists')) {
+              db.createObjectStore('playlists', { keyPath: 'id' });
+            }
+          };
+          req.onsuccess = (event) => {
+            idb = event.target.result;
+            browserDbReady = true;
+            resolve(true);
+          };
+          req.onerror = (event) => {
+            console.error('브라우저 저장소(IndexedDB) 열기 실패:', event.target.error);
+            resolve(false);
+          };
+          req.onblocked = () => {
+            console.warn('브라우저 저장소(IndexedDB)가 차단되었습니다.');
+            resolve(false);
+          };
+        } catch (e) {
+          console.error('브라우저 저장소(IndexedDB) 초기화 예외:', e);
+          resolve(false);
+        }
+      });
+    }
+
+    /** IndexedDB 데이터 저장 헬퍼 */
+    function idbPut(storeName, value) {
+      return new Promise((resolve, reject) => {
+        if (!idb) return reject(new Error('IndexedDB not ready'));
+        const tx = idb.transaction(storeName, 'readwrite');
+        tx.objectStore(storeName).put(value);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    /** IndexedDB 단일 키 조회 헬퍼 */
+    function idbGet(storeName, key) {
+      return new Promise((resolve, reject) => {
+        if (!idb) return resolve(null);
+        const tx = idb.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    /** IndexedDB 전체 목록 조회 헬퍼 */
+    function idbGetAll(storeName) {
+      return new Promise((resolve, reject) => {
+        if (!idb) return resolve([]);
+        const tx = idb.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    /** IndexedDB 삭제 헬퍼 */
+    function idbDelete(storeName, key) {
+      return new Promise((resolve, reject) => {
+        if (!idb) return resolve(false);
+        const tx = idb.transaction(storeName, 'readwrite');
+        tx.objectStore(storeName).delete(key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    /** 저장소 초기화: 클라우드 우선 연결, 외부 사이트(Google Sites 등)에서는 IndexedDB/localStorage 자동 연결 */
+    async function initCloudStorage() {
+      // 1) Gemini 프리뷰 환경일 때만 동적으로 Firebase 클라우드 저장소 로드
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        try {
+          const firebaseConfig = typeof __firebase_config === 'string'
+            ? JSON.parse(__firebase_config)
+            : __firebase_config;
+
+          const [appMod, authMod, fsMod] = await Promise.all([
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
+          ]);
+
+          const fbApp = appMod.initializeApp(firebaseConfig);
+          fbAuth = authMod.getAuth(fbApp);
+          fbDb = fsMod.getFirestore(fbApp);
+          fbApi = fsMod;
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await authMod.signInWithCustomToken(fbAuth, __initial_auth_token);
+          } else {
+            await authMod.signInAnonymously(fbAuth);
+          }
+
+          fbUser = fbAuth.currentUser;
+          if (fbUser) {
+            cloudReady = true;
+            return true;
+          }
+        } catch (e) {
+          console.error('클라우드 저장소 초기화 실패, 브라우저 저장소로 전환 시도:', e);
+        }
+      }
+
+      // 2) 외부 배포 환경(Google Sites, GitHub Pages, 로컬 HTML 파일 등)에서는 IndexedDB + localStorage 점검
+      const idbOk = await initBrowserDB();
+      try {
+        window.localStorage.setItem('__trueshuffle_test__', '1');
+        window.localStorage.removeItem('__trueshuffle_test__');
+        localStorageReady = true;
+      } catch (e) {
+        localStorageReady = false;
+      }
+
+      if (idbOk || localStorageReady) {
+        return true;
+      }
+
+      setAutosaveStatus('offline');
+      return false;
+    }
+
+    /** 변경된 재생목록 및 앱 설정을 저장소(클라우드 / IndexedDB / localStorage)에 순차 저장 */
+    function saveState(targetPlaylistId = null) {
+      if (targetPlaylistId === 'ALL') {
+        appState.playlists.forEach(p => dirtyPlaylistIds.add(p.id));
+      } else if (targetPlaylistId) {
+        dirtyPlaylistIds.add(targetPlaylistId);
+      } else {
+        const active = getActivePlaylist();
+        if (active) dirtyPlaylistIds.add(active.id);
+      }
+
+      if (!cloudReady && !browserDbReady && !localStorageReady) return;
+      // 탭 종료(beforeunload) 시 비동기 작업이 중단돼도 마지막 재생 위치가 남도록 즉시 동기 저장
+      if (!cloudReady) {
+        writeLocalStorageSync();
+      }
+      triggerCloudFlush();
+    }
+
+    async function triggerCloudFlush() {
+      if (saveInProgress) {
+        saveQueued = true;
+        return;
+      }
+      if (!cloudReady && !browserDbReady && !localStorageReady) return;
+
+      saveInProgress = true;
+      setAutosaveStatus('saving');
+
+      try {
+        do {
+          saveQueued = false;
+          const idsToWrite = [...dirtyPlaylistIds];
+          dirtyPlaylistIds.clear();
+
+          const metaPayload = {
+            activePlaylistId: appState.activePlaylistId,
+            settings: {
+              volume: appState.settings.volume,
+              muted: Boolean(appState.settings.muted),
+              autoSkipErrors: Boolean(appState.settings.autoSkipErrors),
+              compactVideo: Boolean(appState.settings.compactVideo),
+              apiKey: appState.settings.apiKey || ''
+            },
+            updatedAt: Date.now()
+          };
+
+          if (cloudReady && fbUser && fbDb && fbApi) {
+            const metaRef = fbApi.doc(fbDb, 'artifacts', appId, 'users', fbUser.uid, 'meta', 'appState');
+            await fbApi.setDoc(metaRef, metaPayload);
+
+            for (const pid of idsToWrite) {
+              const pl = appState.playlists.find(p => p.id === pid);
+              if (!pl) continue;
+              const plRef = fbApi.doc(fbDb, 'artifacts', appId, 'users', fbUser.uid, 'playlists', pl.id);
+              await fbApi.setDoc(plRef, serializePlaylist(pl));
+            }
+          } else {
+            if (browserDbReady && idb) {
+              await idbPut('meta', { key: 'appState', ...metaPayload });
+              for (const pid of idsToWrite) {
+                const pl = appState.playlists.find(p => p.id === pid);
+                if (!pl) continue;
+                await idbPut('playlists', serializePlaylist(pl));
+              }
+            }
+            writeLocalStorageSync();
+          }
+        } while (saveQueued || dirtyPlaylistIds.size > 0);
+
+        setAutosaveStatus('saved');
+      } catch (e) {
+        console.error('자동 저장 실패:', e);
+        setAutosaveStatus('error');
+        showToast('저장 중 오류가 발생했습니다. 우측 상단 백업 버튼을 이용해 주세요.', 'error');
+      } finally {
+        saveInProgress = false;
+      }
+    }
+
+    /** 저장용 재생목록 직렬화 */
+    function serializePlaylist(pl) {
+      return {
+        id: pl.id,
+        name: pl.name,
+        tracks: pl.tracks.map(t => ({
+          id: t.id,
+          title: t.title || `YouTube 영상 (${t.id})`,
+          author: t.author || '',
+          status: t.status || 'ok'
+        })),
+        deck: pl.deck,
+        cursor: pl.cursor || 0,
+        round: pl.round || 1,
+        shuffleMode: Boolean(pl.shuffleMode),
+        currentTime: Math.floor(pl.currentTime || 0),
+        sourceUrl: pl.sourceUrl || '',
+        createdAt: pl.createdAt || Date.now(),
+        updatedAt: Date.now()
+      };
+    }
+
+    /** 저장소에서 삭제된 재생목록 문서 제거 */
+    async function deletePlaylistFromCloud(playlistId) {
+      if (!playlistId) return;
+      try {
+        if (cloudReady && fbUser && fbDb && fbApi) {
+          const plRef = fbApi.doc(fbDb, 'artifacts', appId, 'users', fbUser.uid, 'playlists', playlistId);
+          await fbApi.deleteDoc(plRef);
+        } else if (browserDbReady && idb) {
+          await idbDelete('playlists', playlistId);
+        }
+      } catch (e) {
+        console.error('저장소 재생목록 삭제 실패:', e);
+      }
+    }
+
+    /** 현재 재생 중인 플레이어의 재생 시간(초)을 상태에 반영 */
+    function captureCurrentPlaybackTime() {
+      const pl = getActivePlaylist();
+      if (!pl || !mainPlayerReady || !mainPlayer || typeof mainPlayer.getCurrentTime !== 'function') return;
+      try {
+        const cur = mainPlayer.getCurrentTime();
+        if (Number.isFinite(cur) && cur >= 0) {
+          pl.currentTime = Math.floor(cur);
+        }
+      } catch (e) {}
+    }
+
+    /** 저장소(클라우드 / IndexedDB / localStorage)에서 모든 재생목록 및 설정 불러오기 */
+    async function loadStateFromCloud() {
+      if (cloudReady && fbUser && fbDb && fbApi) {
+        try {
+          setAutosaveStatus('loading');
+
+          const metaRef = fbApi.doc(fbDb, 'artifacts', appId, 'users', fbUser.uid, 'meta', 'appState');
+          const metaSnap = await fbApi.getDoc(metaRef);
+          if (metaSnap.exists()) {
+            const metaData = metaSnap.data();
+            if (metaData.activePlaylistId) {
+              appState.activePlaylistId = metaData.activePlaylistId;
+            }
+            if (metaData.settings) {
+              appState.settings = { ...appState.settings, ...metaData.settings };
+            }
+          }
+
+          const plCol = fbApi.collection(fbDb, 'artifacts', appId, 'users', fbUser.uid, 'playlists');
+          const plSnaps = await fbApi.getDocs(plCol);
+          const loadedPlaylists = [];
+          plSnaps.forEach(docSnap => {
+            const data = docSnap.data();
+            if (data && Array.isArray(data.tracks)) {
+              loadedPlaylists.push(normalizeLoadedPlaylist(data, docSnap.id));
+            }
+          });
+
+          loadedPlaylists.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+          if (loadedPlaylists.length > 0) {
+            appState.playlists = loadedPlaylists;
+          }
+        } catch (e) {
+          console.error('클라우드 데이터 불러오기 실패:', e);
+          setAutosaveStatus('error');
+          showToast('저장된 재생목록을 불러오는 중 오류가 발생했습니다.', 'error');
+        }
+      } else {
+        let idbCandidate = null;
+        let lsCandidate = null;
+
+        if (browserDbReady && idb) {
+          try {
+            setAutosaveStatus('loading');
+            const metaData = await idbGet('meta', 'appState');
+            const rows = await idbGetAll('playlists');
+            const loadedPlaylists = rows
+              .filter(data => data && Array.isArray(data.tracks))
+              .map(data => normalizeLoadedPlaylist(data, data.id));
+            loadedPlaylists.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+            if (loadedPlaylists.length > 0) {
+              idbCandidate = {
+                updatedAt: metaData?.updatedAt || 0,
+                activePlaylistId: metaData?.activePlaylistId || null,
+                settings: metaData?.settings || null,
+                playlists: loadedPlaylists
+              };
+            }
+          } catch (e) {
+            console.error('IndexedDB 데이터 불러오기 실패:', e);
+          }
+        }
+
+        if (localStorageReady) {
+          try {
+            const raw = window.localStorage.getItem(LS_KEY);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (Array.isArray(parsed?.playlists) && parsed.playlists.length > 0) {
+                const loadedPlaylists = parsed.playlists
+                  .filter(data => data && Array.isArray(data.tracks))
+                  .map(data => normalizeLoadedPlaylist(data, data.id));
+                loadedPlaylists.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+                if (loadedPlaylists.length > 0) {
+                  lsCandidate = {
+                    updatedAt: parsed.updatedAt || 0,
+                    activePlaylistId: parsed.activePlaylistId || null,
+                    settings: parsed.settings || null,
+                    playlists: loadedPlaylists
+                  };
+                }
+              }
+            }
+          } catch (e) {
+            console.error('localStorage 복원 실패:', e);
+          }
+        }
+
+        // IndexedDB와 localStorage 중 더 최근에 저장된 스냅샷을 선택
+        const chosen = (idbCandidate && lsCandidate)
+          ? (lsCandidate.updatedAt > idbCandidate.updatedAt ? lsCandidate : idbCandidate)
+          : (idbCandidate || lsCandidate);
+
+        if (chosen) {
+          if (chosen.settings) {
+            appState.settings = { ...appState.settings, ...chosen.settings };
+          }
+          if (chosen.activePlaylistId) {
+            appState.activePlaylistId = chosen.activePlaylistId;
+          }
+          appState.playlists = chosen.playlists;
+        }
+      }
+
+      // 기본 재생목록이 하나도 없으면 새로 생성
+      if (appState.playlists.length === 0) {
+        const defaultPl = createPlaylistObject('내 게임 플레이리스트');
+        appState.playlists.push(defaultPl);
+        appState.activePlaylistId = defaultPl.id;
+        appState.playlists.forEach(syncPlaylistDeck);
+        saveState(defaultPl.id);
+      } else {
+        if (!appState.playlists.some(p => p.id === appState.activePlaylistId)) {
+          appState.activePlaylistId = appState.playlists[0].id;
+        }
+        appState.playlists.forEach(syncPlaylistDeck);
+        if (cloudReady || browserDbReady || localStorageReady) setAutosaveStatus('saved');
+      }
+
+      stateLoaded = true;
+    }
+
+    /** 불러온 재생목록 객체 정규화 */
+    function normalizeLoadedPlaylist(data, fallbackId) {
+      return {
+        id: data.id || fallbackId,
+        name: data.name || '내 재생목록',
+        tracks: data.tracks,
+        deck: Array.isArray(data.deck) ? data.deck : [],
+        cursor: Number.isFinite(data.cursor) ? data.cursor : 0,
+        round: Number.isFinite(data.round) ? data.round : 1,
+        shuffleMode: Boolean(data.shuffleMode),
+        currentTime: Number.isFinite(data.currentTime) ? data.currentTime : 0,
+        sourceUrl: typeof data.sourceUrl === 'string' ? data.sourceUrl : '',
+        createdAt: data.createdAt || 0
+      };
+    }
+
+    /** 플레이어 준비와 클라우드 데이터 로드가 모두 완료되면 마지막 듣던 곡과 위치 복원 */
+    function restoreInitialTrackIfReady() {
+      if (initialTrackRestored || !mainPlayerReady || !stateLoaded || !mainPlayer) return;
+      initialTrackRestored = true;
+
+      try {
+        mainPlayer.setVolume(appState.settings.volume);
+        if (appState.settings.muted) mainPlayer.mute();
+        else mainPlayer.unMute();
+      } catch (e) {}
+
+      const pl = getActivePlaylist();
+      const currentId = getCurrentTrackId();
+      if (currentId && pl) {
+        const savedSec = Math.max(0, Math.floor(pl.currentTime || 0));
+        try {
+          if (savedSec > 0) {
+            mainPlayer.cueVideoById({ videoId: currentId, startSeconds: savedSec });
+            document.getElementById('time-current').textContent = formatTime(savedSec);
+          } else {
+            mainPlayer.cueVideoById(currentId);
+          }
+        } catch (e) {}
+
+        // 저장되어 있던 재생목록/진행상황 복원 알림
+        const modeLabel = pl.shuffleMode ? '셔플 ON' : '원래 순서';
+        const timeLabel = savedSec > 0 ? ` · ${formatTime(savedSec)}부터 이어듣기` : '';
+        showToast(`저장된 목록 복원 완료! (${pl.name} · ${pl.cursor + 1}/${pl.deck.length}곡 · ${modeLabel}${timeLabel})`, 'success');
+
+        setTimeout(() => {
+          const el = document.getElementById('current-queue-item');
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 300);
+      }
+    }
+
+    function createPlaylistObject(name) {
+      return {
+        id: uid('pl'),
+        name: name || '새 재생목록',
+        tracks: [],
+        deck: [],
+        cursor: 0,
+        round: 1,
+        shuffleMode: false, // 기본값: 원래 순서대로 재생 (셔플 버튼을 누르면 ON)
+        currentTime: 0,     // 마지막으로 듣던 재생 위치(초)
+        sourceUrl: '',      // 마지막으로 연결한 유튜브 재생목록 URL
+        createdAt: Date.now()
+      };
+    }
+
+    function getActivePlaylist() {
+      return appState.playlists.find(p => p.id === appState.activePlaylistId) || appState.playlists[0];
+    }
+
+    function getTrackMap(pl) {
+      const map = new Map();
+      for (const t of pl.tracks) map.set(t.id, t);
+      return map;
+    }
+
+    /** tracks와 deck의 일관성을 유지 (누락된 곡 추가, 삭제된 곡 제거) */
+    function syncPlaylistDeck(pl) {
+      if (typeof pl.shuffleMode !== 'boolean') {
+        // 기존 저장 데이터 마이그레이션: 순서가 섞여 있었는지 확인 후 반영
+        const isDifferentOrder = Array.isArray(pl.deck) &&
+          pl.deck.length === pl.tracks.length &&
+          pl.deck.some((id, idx) => pl.tracks[idx]?.id !== id);
+        pl.shuffleMode = isDifferentOrder;
+      }
+      if (!Number.isFinite(pl.currentTime) || pl.currentTime < 0) pl.currentTime = 0;
+      if (typeof pl.sourceUrl !== 'string') pl.sourceUrl = '';
+
+      const validIds = new Set(pl.tracks.map(t => t.id));
+      const seenInDeck = new Set();
+      const cleanedDeck = [];
+
+      for (const id of (pl.deck || [])) {
+        if (validIds.has(id) && !seenInDeck.has(id)) {
+          cleanedDeck.push(id);
+          seenInDeck.add(id);
+        }
+      }
+
+      const missing = pl.tracks.map(t => t.id).filter(id => !seenInDeck.has(id));
+      if (missing.length > 0) {
+        cleanedDeck.push(...(pl.shuffleMode ? fisherYatesShuffle(missing) : missing));
+      }
+
+      pl.deck = cleanedDeck;
+      if (pl.deck.length === 0) {
+        pl.cursor = 0;
+        pl.currentTime = 0;
+      } else {
+        pl.cursor = Math.max(0, Math.min(pl.cursor || 0, pl.deck.length - 1));
+      }
+      if (!pl.round || pl.round < 1) pl.round = 1;
+    }
+
+    /**
+     * 현재 재생목록에 새 곡들 추가
+     * - 셔플 꺼짐(기본): 원래 재생목록 순서 그대로 유지하여 추가
+     * - 셔플 켜짐: 이미 들은 곡은 유지하고 앞으로 나올 구간에 무작위로 섞어 추가
+     */
+    function addTracksToActivePlaylist(newTracks, autoPlayIfEmpty = true, sourceUrl = '') {
+      const pl = getActivePlaylist();
+      const wasEmpty = pl.tracks.length === 0;
+      const existingMap = getTrackMap(pl);
+      const addedIds = [];
+
+      if (sourceUrl && sourceUrl.trim()) {
+        pl.sourceUrl = sourceUrl.trim();
+      }
+
+      for (const item of newTracks) {
+        if (!item?.id || !/^[a-zA-Z0-9_-]{11}$/.test(item.id)) continue;
+        if (existingMap.has(item.id)) {
+          // 기존 곡 제목이 기본값이고 새 데이터에 제목이 있으면 업데이트
+          const existing = existingMap.get(item.id);
+          if (existing.title.startsWith('YouTube 영상 (') && item.title && !item.title.startsWith('YouTube 영상 (')) {
+            existing.title = item.title;
+            if (item.author) existing.author = item.author;
+          }
+          continue;
+        }
+        const trackObj = {
+          id: item.id,
+          title: item.title || `YouTube 영상 (${item.id})`,
+          author: item.author || '',
+          status: 'ok'
+        };
+        pl.tracks.push(trackObj);
+        existingMap.set(item.id, trackObj);
+        addedIds.push(item.id);
+      }
+
+      if (addedIds.length === 0) {
+        saveState();
+        renderAll();
+        showToast('추가할 새로운 곡이 없습니다 (이미 모두 포함되어 있습니다).', 'warning');
+        return 0;
+      }
+
+      if (wasEmpty) {
+        pl.deck = pl.shuffleMode ? fisherYatesShuffle(addedIds) : [...addedIds];
+        pl.cursor = 0;
+        pl.round = 1;
+        pl.currentTime = 0;
+      } else if (pl.shuffleMode) {
+        // 셔플 ON 상태: 이미 재생된 곡 + 현재 곡은 유지하고, 앞으로 나올 대기열에 새 곡을 섞음
+        const head = pl.deck.slice(0, pl.cursor + 1);
+        const tail = pl.deck.slice(pl.cursor + 1);
+        const newTail = fisherYatesShuffle([...tail, ...addedIds]);
+        pl.deck = [...head, ...newTail];
+      } else {
+        // 셔플 OFF 상태(원래 순서): 순서대로 뒤에 이어 붙임
+        pl.deck = [...pl.deck, ...addedIds];
+      }
+
+      saveState();
+      renderAll();
+      enrichMissingMetadata();
+
+      if (pl.shuffleMode) {
+        showToast(`총 ${addedIds.length}곡이 추가되어 무작위 덱에 섞였습니다!`, 'success');
+      } else {
+        showToast(`총 ${addedIds.length}곡을 원래 순서대로 불러왔습니다! 원할 때 [셔플 켜기]를 눌러 섞으세요.`, 'success');
+      }
+
+      if (wasEmpty && autoPlayIfEmpty && pl.deck.length > 0) {
+        loadCurrentTrack(false, 0);
+      }
+      return addedIds.length;
+    }
+
+    // ---------------------------------------------------------
+    // 4. 셔플 엔진 컨트롤 (셔플 ON/OFF 토글, 다음/이전 곡, 재셔플)
+    // ---------------------------------------------------------
+
+    function getCurrentTrackId() {
+      const pl = getActivePlaylist();
+      if (!pl || pl.deck.length === 0) return null;
+      return pl.deck[pl.cursor] || null;
+    }
+
+    /** 셔플 ON / OFF 전환 (원래 순서 <-> 완전 무작위 셔플) */
+    function toggleShuffleMode() {
+      const pl = getActivePlaylist();
+      if (!pl || pl.tracks.length === 0) {
+        showToast('먼저 재생목록에 노래를 추가해주세요.', 'warning');
+        return;
+      }
+
+      if (!pl.shuffleMode) {
+        // 순차 재생(원래 순서) -> 셔플 ON
+        pl.shuffleMode = true;
+        captureCurrentPlaybackTime();
+
+        const isFreshStart = pl.cursor === 0 && !isPlaying && (pl.currentTime || 0) < 3;
+        if (isFreshStart) {
+          // 아직 재생 시작 전이면 첫 곡까지 포함해 전체를 무작위로 섞음
+          pl.deck = fisherYatesShuffle(pl.tracks.map(t => t.id));
+          pl.cursor = 0;
+          pl.currentTime = 0;
+          saveState();
+          loadCurrentTrack(false, 0);
+          showToast(`셔플 ON! 전체 ${pl.deck.length}곡을 완전 무작위로 섞었습니다.`, 'success');
+        } else {
+          // 재생 중이거나 중간 진행 중이면 현재 곡과 이미 들은 곡은 유지하고 남은 곡들을 무작위 섞기
+          const head = pl.deck.slice(0, pl.cursor + 1);
+          const tail = pl.deck.slice(pl.cursor + 1);
+          pl.deck = [...head, ...fisherYatesShuffle(tail)];
+          saveState();
+          renderAll();
+          showToast(
+            tail.length > 0
+              ? `셔플 ON! 현재 곡 재생을 유지하며 남은 ${tail.length}곡을 무작위로 섞었습니다.`
+              : '셔플 ON! 이번 회차가 끝나면 다음 회차부터 완전 무작위로 재생됩니다.',
+            'success'
+          );
+        }
+      } else {
+        // 셔플 ON -> 원래 순서(순차 재생) 복귀
+        pl.shuffleMode = false;
+        const currentId = getCurrentTrackId();
+        pl.deck = pl.tracks.map(t => t.id);
+        const origIdx = currentId ? pl.deck.indexOf(currentId) : 0;
+        pl.cursor = origIdx >= 0 ? origIdx : 0;
+        saveState();
+        renderAll();
+        showToast('셔플 OFF! 원래 재생목록 순서대로 이어서 재생합니다.', 'info');
+      }
+    }
+
+    /** 현재 커서 위치의 트랙 로드 및 재생 */
+    function loadCurrentTrack(autoPlay = true, startSeconds = null) {
+      const pl = getActivePlaylist();
+      const videoId = getCurrentTrackId();
+      const resumeSec = startSeconds !== null ? Math.max(0, Math.floor(startSeconds)) : Math.max(0, Math.floor(pl?.currentTime || 0));
+
+      updateNowPlayingUI();
+      renderQueue();
+      updateDashboardUI();
+
+      if (!videoId) {
+        if (mainPlayerReady && mainPlayer) {
+          try { mainPlayer.stopVideo(); } catch (e) {}
+        }
+        return;
+      }
+
+      // 저장된 재생 시간이 있으면 시크바 시간 표시도 즉시 반영
+      document.getElementById('time-current').textContent = formatTime(resumeSec);
+      if (resumeSec === 0) {
+        document.getElementById('seek-bar').value = 0;
+      }
+
+      if (mainPlayerReady && mainPlayer) {
+        try {
+          if (autoPlay) {
+            if (resumeSec > 0) {
+              mainPlayer.loadVideoById({ videoId, startSeconds: resumeSec });
+            } else {
+              mainPlayer.loadVideoById(videoId);
+            }
+          } else {
+            if (resumeSec > 0) {
+              mainPlayer.cueVideoById({ videoId, startSeconds: resumeSec });
+            } else {
+              mainPlayer.cueVideoById(videoId);
+            }
+          }
+        } catch (e) {
+          console.error('플레이어 로드 오류:', e);
+        }
+      }
+    }
+
+    /** 다음 곡으로 이동 (덱 끝에 도달하면 셔플 ON이면 새 회차 무작위 셔플, OFF면 원래 순서 1번부터 반복) */
+    function nextTrack(autoPlay = true) {
+      const pl = getActivePlaylist();
+      if (!pl || pl.deck.length === 0) return;
+
+      pl.currentTime = 0;
+
+      if (pl.cursor < pl.deck.length - 1) {
+        pl.cursor += 1;
+      } else {
+        // 모든 곡을 한 바퀴 다 들었음 -> 새 회차 시작!
+        const lastId = pl.deck[pl.deck.length - 1];
+        pl.round += 1;
+        if (pl.shuffleMode) {
+          const playable = pl.tracks.filter(t => t.status !== 'error').map(t => t.id);
+          const pool = playable.length > 0 ? playable : pl.tracks.map(t => t.id);
+          if (playable.length === 0) {
+            pl.tracks.forEach(t => { t.status = 'ok'; });
+          }
+          const errorIds = pl.tracks.filter(t => t.status === 'error').map(t => t.id);
+          pl.deck = [...fisherYatesShuffle(pool, lastId), ...errorIds];
+          pl.cursor = 0;
+          showToast(`모든 곡을 완주했습니다! ${pl.round}회차 완전 무작위 셔플을 시작합니다.`, 'success');
+        } else {
+          pl.tracks.forEach(t => { if (t.status === 'error') t.status = 'ok'; });
+          pl.deck = pl.tracks.map(t => t.id);
+          pl.cursor = 0;
+          showToast(`모든 곡을 완주했습니다! 원래 순서대로 ${pl.round}회차 재생을 시작합니다.`, 'success');
+        }
+      }
+
+      saveState();
+      loadCurrentTrack(autoPlay, 0);
+    }
+
+    /** 이전 곡으로 이동 */
+    function prevTrack() {
+      const pl = getActivePlaylist();
+      if (!pl || pl.deck.length === 0) return;
+
+      // 현재 곡이 3초 이상 재생되었으면 처음으로 되감기
+      if (mainPlayerReady && mainPlayer && typeof mainPlayer.getCurrentTime === 'function') {
+        if (mainPlayer.getCurrentTime() > 3) {
+          mainPlayer.seekTo(0, true);
+          pl.currentTime = 0;
+          saveState();
+          return;
+        }
+      }
+
+      if (pl.cursor > 0) {
+        pl.cursor -= 1;
+        pl.currentTime = 0;
+        saveState();
+        loadCurrentTrack(true, 0);
+      } else {
+        if (mainPlayerReady && mainPlayer) mainPlayer.seekTo(0, true);
+        pl.currentTime = 0;
+        saveState();
+        showToast('이번 회차의 첫 번째 곡입니다.', 'info');
+      }
+    }
+
+    /** 남은 미재생 곡들만 다시 섞기 (이미 들은 곡 기록 보존, 자동으로 셔플 ON 전환) */
+    function reshuffleRemaining() {
+      const pl = getActivePlaylist();
+      if (!pl || pl.deck.length <= pl.cursor + 2) {
+        showToast('다시 섞을 남은 대기 곡이 충분하지 않습니다.', 'info');
+        return;
+      }
+      pl.shuffleMode = true;
+      const head = pl.deck.slice(0, pl.cursor + 1);
+      const tail = pl.deck.slice(pl.cursor + 1);
+      pl.deck = [...head, ...fisherYatesShuffle(tail)];
+      saveState();
+      renderAll();
+      showToast(`셔플 ON · 남은 미재생 ${tail.length}곡의 순서를 완전히 새로 섞었습니다!`, 'success');
+    }
+
+    /** 새 회차로 초기화 후 전체 곡 다시 셔플 */
+    function fullReshuffle() {
+      const pl = getActivePlaylist();
+      if (!pl || pl.tracks.length === 0) {
+        showToast('셔플할 노래가 없습니다.', 'warning');
+        return;
+      }
+      const currentId = getCurrentTrackId();
+      pl.shuffleMode = true;
+      pl.tracks.forEach(t => { if (t.status === 'error') t.status = 'ok'; });
+      pl.deck = fisherYatesShuffle(pl.tracks.map(t => t.id), currentId);
+      pl.cursor = 0;
+      pl.currentTime = 0;
+      pl.round += 1;
+      consecutiveErrors = 0;
+      saveState();
+      loadCurrentTrack(true, 0);
+      showToast(`전체 ${pl.deck.length}곡을 초기화하고 ${pl.round}회차 완전 무작위 셔플을 시작합니다!`, 'success');
+    }
+
+    /** 특정 곡 클릭 시 해당 위치로 이동하여 즉시 재생 */
+    function playDeckIndex(deckIdx) {
+      const pl = getActivePlaylist();
+      if (!pl || deckIdx < 0 || deckIdx >= pl.deck.length) return;
+      consecutiveErrors = 0;
+      pl.cursor = deckIdx;
+      pl.currentTime = 0;
+      saveState();
+      loadCurrentTrack(true, 0);
+    }
+
+    /** 특정 곡을 '바로 다음 곡'으로 예약 */
+    function queueAsNext(deckIdx) {
+      const pl = getActivePlaylist();
+      if (!pl || deckIdx < 0 || deckIdx >= pl.deck.length) return;
+      if (deckIdx === pl.cursor || deckIdx === pl.cursor + 1) {
+        showToast('이미 현재 곡이거나 바로 다음 곡입니다.', 'info');
+        return;
+      }
+      const [movedId] = pl.deck.splice(deckIdx, 1);
+      // 앞에서 빠졌으면 cursor 보정
+      if (deckIdx < pl.cursor) {
+        pl.cursor -= 1;
+      }
+      pl.deck.splice(pl.cursor + 1, 0, movedId);
+      saveState();
+      renderQueue();
+      updateDashboardUI();
+      showToast('선택한 곡을 바로 다음 순서로 예약했습니다.', 'success');
+    }
+
+    /** 특정 곡 삭제 */
+    function removeTrackById(videoId) {
+      const pl = getActivePlaylist();
+      if (!pl) return;
+      const deckIdx = pl.deck.indexOf(videoId);
+      const wasCurrent = deckIdx === pl.cursor;
+
+      pl.tracks = pl.tracks.filter(t => t.id !== videoId);
+      if (deckIdx !== -1) {
+        pl.deck.splice(deckIdx, 1);
+        if (deckIdx < pl.cursor) {
+          pl.cursor -= 1;
+        } else if (pl.cursor >= pl.deck.length) {
+          pl.cursor = Math.max(0, pl.deck.length - 1);
+        }
+      }
+
+      saveState();
+      renderAll();
+      if (wasCurrent) {
+        pl.currentTime = 0;
+        saveState();
+        loadCurrentTrack(isPlaying, 0);
+      }
+      showToast('곡이 재생목록에서 삭제되었습니다.', 'info');
+    }
+
+    // ---------------------------------------------------------
+    // 5. YouTube IFrame API 초기화 & 이벤트 핸들링
+    // ---------------------------------------------------------
+
+    window.onYouTubeIframeAPIReady = function () {
+      ytApiReady = true;
+      initMainPlayer();
+      initExtractorPlayer();
+    };
+
+    function initMainPlayer() {
+      mainPlayer = new YT.Player('yt-main-player', {
+        height: '100%',
+        width: '100%',
+        playerVars: {
+          autoplay: 0,
+          controls: 1,
+          rel: 0,
+          modestbranding: 1,
+          playsinline: 1
+        },
+        events: {
+          onReady: (event) => {
+            mainPlayerReady = true;
+            event.target.setVolume(appState.settings.volume);
+            if (appState.settings.muted) event.target.mute();
+            restoreInitialTrackIfReady();
+            startSeekBarUpdater();
+          },
+          onStateChange: (event) => {
+            const state = event.data;
+            if (state === YT.PlayerState.PLAYING) {
+              isPlaying = true;
+              consecutiveErrors = 0;
+              updatePlayPauseIcon();
+              syncCurrentTrackMetadataFromPlayer();
+            } else if (state === YT.PlayerState.PAUSED) {
+              isPlaying = false;
+              updatePlayPauseIcon();
+              // 일시정지 시점의 정확한 재생 위치 저장
+              captureCurrentPlaybackTime();
+              saveState();
+            } else if (state === YT.PlayerState.CUED || state === YT.PlayerState.UNSTARTED) {
+              isPlaying = false;
+              updatePlayPauseIcon();
+            } else if (state === YT.PlayerState.ENDED) {
+              isPlaying = false;
+              updatePlayPauseIcon();
+              nextTrack(true);
+            }
+          },
+          onError: (event) => {
+            // 오류 코드: 2(잘못된 ID), 5(HTML5 오류), 100(삭제/비공개), 101/150(퍼가기 제한)
+            const pl = getActivePlaylist();
+            const currentId = getCurrentTrackId();
+            if (pl && currentId) {
+              const track = pl.tracks.find(t => t.id === currentId);
+              if (track) {
+                track.status = 'error';
+                saveState();
+                renderQueue();
+              }
+            }
+            consecutiveErrors += 1;
+
+            if (appState.settings.autoSkipErrors) {
+              if (consecutiveErrors >= 6 || (pl && consecutiveErrors >= pl.deck.length)) {
+                showToast('연속으로 재생할 수 없는 영상이 감지되어 일시 정지했습니다.', 'error');
+                isPlaying = false;
+                updatePlayPauseIcon();
+                return;
+              }
+              showToast(`재생 불가 영상(코드 ${event.data})을 건너뛰고 다음 곡을 재생합니다.`, 'warning');
+              setTimeout(() => nextTrack(true), 800);
+            } else {
+              showToast(`이 영상은 유튜브에서 퍼가기 제한 또는 삭제되었습니다 (코드 ${event.data}).`, 'error');
+            }
+          }
+        }
+      });
+    }
+
+    /** 재생목록 URL에서 영상 ID 배열을 뽑아내는 숨겨진 보조 플레이어 */
+    function initExtractorPlayer() {
+      extractorPlayer = new YT.Player('yt-extractor-player', {
+        height: '160',
+        width: '240',
+        playerVars: { autoplay: 0, controls: 0 },
+        events: {
+          onReady: () => {
+            extractorPlayerReady = true;
+          },
+          onStateChange: (event) => {
+            if (!extractorCallback) return;
+            // CUED(5) 또는 UNSTARTED(-1) 상태에서 getPlaylist() 확인
+            try {
+              const ids = event.target.getPlaylist();
+              if (Array.isArray(ids) && ids.length > 0) {
+                const cb = extractorCallback;
+                extractorCallback = null;
+                clearTimeout(extractorTimeout);
+                cb({ ok: true, ids: [...ids] });
+              }
+            } catch (e) {}
+          },
+          onError: (event) => {
+            if (!extractorCallback) return;
+            const cb = extractorCallback;
+            extractorCallback = null;
+            clearTimeout(extractorTimeout);
+            cb({ ok: false, error: `플레이어 오류 코드: ${event.data}` });
+          }
+        }
+      });
+    }
+
+    /** 유튜브 IFrame에서 재생 시점에 실제 제목/채널명을 자동 보정 */
+    function syncCurrentTrackMetadataFromPlayer() {
+      if (!mainPlayerReady || !mainPlayer || typeof mainPlayer.getVideoData !== 'function') return;
+      try {
+        const data = mainPlayer.getVideoData();
+        const pl = getActivePlaylist();
+        if (!pl || !data || !data.video_id) return;
+        const track = pl.tracks.find(t => t.id === data.video_id);
+        if (track) {
+          let changed = false;
+          if (data.title && (track.title.startsWith('YouTube 영상 (') || !track.title)) {
+            track.title = data.title;
+            changed = true;
+          }
+          if (data.author && !track.author) {
+            track.author = data.author;
+            changed = true;
+          }
+          if (changed) {
+            saveState();
+            updateNowPlayingUI();
+            renderQueue();
+          }
+        }
+      } catch (e) {}
+    }
+
+    /** 재생 진행바 주기적 업데이트 및 재생 위치 자동 저장 */
+    function startSeekBarUpdater() {
+      if (seekTimer) clearInterval(seekTimer);
+      seekTimer = setInterval(() => {
+        if (!mainPlayerReady || !mainPlayer || isSeeking) return;
+        try {
+          const pl = getActivePlaylist();
+          const cur = mainPlayer.getCurrentTime ? mainPlayer.getCurrentTime() : 0;
+          const dur = mainPlayer.getDuration ? mainPlayer.getDuration() : 0;
+          if (dur > 0) {
+            const displayCur = (cur === 0 && !isPlaying && pl && pl.currentTime > 0) ? pl.currentTime : cur;
+            document.getElementById('seek-bar').value = (displayCur / dur) * 100;
+            document.getElementById('time-current').textContent = formatTime(displayCur);
+            document.getElementById('time-duration').textContent = formatTime(dur);
+
+            // 재생 중일 때 5초마다 현재 재생 시간(초) 자동 저장
+            if (isPlaying && pl) {
+              pl.currentTime = Math.floor(cur);
+              seekSaveCounter += 1;
+              if (seekSaveCounter >= 10) {
+                seekSaveCounter = 0;
+                saveState();
+              }
+            }
+          } else {
+            const savedSec = (pl && pl.currentTime > 0) ? pl.currentTime : 0;
+            document.getElementById('seek-bar').value = 0;
+            document.getElementById('time-current').textContent = formatTime(savedSec);
+            document.getElementById('time-duration').textContent = '0:00';
+          }
+        } catch (e) {}
+      }, 500);
+    }
+
+    // ---------------------------------------------------------
+    // 6. 백그라운드 메타데이터(제목/채널명) 자동 보강 (noembed)
+    // ---------------------------------------------------------
+
+    async function enrichMissingMetadata() {
+      if (metadataQueueRunning) return;
+      const pl = getActivePlaylist();
+      if (!pl) return;
+
+      const missing = pl.tracks.filter(t => t.title.startsWith('YouTube 영상 ('));
+      if (missing.length === 0) return;
+
+      metadataQueueRunning = true;
+      const badge = document.getElementById('metadata-loading-badge');
+      badge.classList.remove('hidden');
+
+      try {
+        const batchSize = 5;
+        let batchesSinceLastSave = 0;
+        let anyUpdated = false;
+        for (let i = 0; i < missing.length; i += batchSize) {
+          const batch = missing.slice(i, i + batchSize);
+          await Promise.all(batch.map(async (track) => {
+            try {
+              const res = await fetch(`https://noembed.com/embed?url=https://www.youtube.com/watch?v=${track.id}`);
+              if (!res.ok) return;
+              const data = await res.json();
+              if (data && data.title) {
+                track.title = data.title;
+                if (data.author_name) track.author = data.author_name;
+                anyUpdated = true;
+              }
+            } catch (e) {
+              // 네트워크 오류 시 무시 (재생 시 IFrame에서 자동 보정됨)
+            }
+          }));
+          batchesSinceLastSave += 1;
+          renderQueue();
+          updateNowPlayingUI();
+          // 25곡(5배치)마다 중간 저장하여 중간에 창을 닫아도 제목이 유지되도록 함
+          if (anyUpdated && batchesSinceLastSave >= 5) {
+            batchesSinceLastSave = 0;
+            anyUpdated = false;
+            saveState(pl.id);
+          }
+        }
+        if (anyUpdated) {
+          saveState(pl.id);
+        }
+      } finally {
+        metadataQueueRunning = false;
+        badge.classList.add('hidden');
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 7. 재생목록 가져오기 기능 (IFrame / Bulk / YouTube API v3)
+    // ---------------------------------------------------------
+
+    function setImportStatus(elementId, message, type = 'info') {
+      const el = document.getElementById(elementId);
+      const colors = {
+        info: 'bg-zinc-800 text-zinc-200 border border-zinc-700',
+        success: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30',
+        warning: 'bg-amber-500/15 text-amber-300 border border-amber-500/30',
+        error: 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+      };
+      el.className = `rounded-xl p-3 text-xs font-medium leading-relaxed ${colors[type] || colors.info}`;
+      el.textContent = message;
+      el.classList.remove('hidden');
+    }
+
+    /** 방법 1: IFrame API를 이용한 무인증 재생목록 추출 (최대 200곡) */
+    function fetchPlaylistViaIframe(overrideUrl = null) {
+      const input = overrideUrl !== null ? overrideUrl : document.getElementById('input-playlist-url').value;
+      const listId = extractPlaylistId(input);
+
+      if (!listId) {
+        if (overrideUrl !== null) {
+          showToast('저장된 재생목록 링크가 올바르지 않습니다.', 'error');
+        } else {
+          setImportStatus('url-import-status', '올바른 유튜브 재생목록 URL(list=...) 또는 재생목록 ID를 입력해주세요.', 'error');
+        }
+        return;
+      }
+
+      if (!extractorPlayerReady || !extractorPlayer) {
+        if (overrideUrl !== null) {
+          showToast('유튜브 엔진이 아직 준비 중입니다. 잠시 후 다시 시도해주세요.', 'warning');
+        } else {
+          setImportStatus('url-import-status', '유튜브 엔진이 아직 준비 중입니다. 잠시 후 다시 시도해주세요.', 'warning');
+        }
+        return;
+      }
+
+      const btn = document.getElementById('btn-fetch-playlist-url');
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+      if (overrideUrl !== null) {
+        showToast('연결된 재생목록에서 새로운 곡이 있는지 확인 중...', 'info');
+      } else {
+        setImportStatus('url-import-status', '유튜브 재생목록에서 곡 목록을 불러오는 중입니다...', 'info');
+      }
+
+      extractorCallback = (result) => {
+        clearInterval(extractorPollTimer);
+        clearTimeout(extractorTimeout);
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+
+        if (!result.ok || !result.ids || result.ids.length === 0) {
+          const errMsg = '재생목록을 불러올 수 없습니다. 비공개 재생목록이라면 [일부 공개]로 변경하거나, [3. 200곡+ / 비공개 전체 추출] 탭을 이용해주세요!';
+          if (overrideUrl !== null) showToast(errMsg, 'error');
+          else setImportStatus('url-import-status', errMsg, 'error');
+          return;
+        }
+
+        const tracks = result.ids.map(id => ({
+          id,
+          title: `YouTube 영상 (${id})`,
+          author: '',
+          status: 'ok'
+        }));
+
+        const addedCount = addTracksToActivePlaylist(tracks, true, input.trim());
+        if (overrideUrl !== null) {
+          return;
+        }
+        if (result.ids.length >= 200) {
+          setImportStatus(
+            'url-import-status',
+            `${addedCount}곡을 가져왔습니다! (유튜브 기본 제한인 200곡에 도달했습니다. 200곡을 초과하는 곡도 모두 가져오려면 3번 탭을 이용하세요.)`,
+            'warning'
+          );
+        } else {
+          setImportStatus('url-import-status', `완료! 총 ${result.ids.length}곡을 감지하여 ${addedCount}곡을 새로 추가했습니다.`, 'success');
+          setTimeout(() => closeImportModal(), 1200);
+        }
+      };
+
+      // 10초 타임아웃 설정 (비공개이거나 잘못된 ID인 경우)
+      clearTimeout(extractorTimeout);
+      clearInterval(extractorPollTimer);
+      extractorTimeout = setTimeout(() => {
+        if (extractorCallback) {
+          const cb = extractorCallback;
+          extractorCallback = null;
+          cb({ ok: false, error: 'timeout' });
+        }
+      }, 10000);
+
+      try {
+        extractorPlayer.cuePlaylist({ listType: 'playlist', list: listId });
+        // 일부 브라우저에서 onStateChange가 지연되는 경우를 대비한 보조 폴링
+        extractorPollTimer = setInterval(() => {
+          if (!extractorCallback) {
+            clearInterval(extractorPollTimer);
+            return;
+          }
+          try {
+            const ids = extractorPlayer.getPlaylist && extractorPlayer.getPlaylist();
+            if (Array.isArray(ids) && ids.length > 0) {
+              const cb = extractorCallback;
+              extractorCallback = null;
+              clearInterval(extractorPollTimer);
+              clearTimeout(extractorTimeout);
+              cb({ ok: true, ids: [...ids] });
+            }
+          } catch (err) {}
+        }, 400);
+      } catch (e) {
+        if (extractorCallback) {
+          const cb = extractorCallback;
+          extractorCallback = null;
+          cb({ ok: false, error: e.message });
+        }
+      }
+    }
+
+    /** 방법 4: YouTube Data API v3로 무제한 페이지네이션 가져오기 */
+    async function fetchPlaylistViaApi() {
+      const apiKey = document.getElementById('input-yt-api-key').value.trim();
+      const urlInput = document.getElementById('input-api-playlist-url').value.trim();
+      const listId = extractPlaylistId(urlInput);
+
+      if (!apiKey) {
+        setImportStatus('api-import-status', 'YouTube Data API v3 키를 입력해주세요.', 'error');
+        return;
+      }
+      if (!listId) {
+        setImportStatus('api-import-status', '올바른 유튜브 재생목록 URL 또는 ID를 입력해주세요.', 'error');
+        return;
+      }
+
+      appState.settings.apiKey = apiKey;
+      saveState();
+
+      const btn = document.getElementById('btn-fetch-via-api');
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+
+      const allTracks = [];
+      let nextPageToken = '';
+      let page = 1;
+
+      try {
+        do {
+          setImportStatus('api-import-status', `${page}페이지 불러오는 중... (현재 ${allTracks.length}곡)`, 'info');
+          const endpoint = `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${encodeURIComponent(listId)}&key=${encodeURIComponent(apiKey)}${nextPageToken ? `&pageToken=${encodeURIComponent(nextPageToken)}` : ''}`;
+          const res = await fetch(endpoint);
+          const data = await res.json();
+
+          if (!res.ok) {
+            throw new Error(data?.error?.message || `HTTP ${res.status} 오류`);
+          }
+
+          for (const item of (data.items || [])) {
+            const vid = item?.snippet?.resourceId?.videoId;
+            const title = item?.snippet?.title || '';
+            const author = item?.snippet?.videoOwnerChannelTitle || '';
+            // 삭제되거나 비공개된 항목 자동 필터링
+            if (vid && title !== 'Deleted video' && title !== 'Private video') {
+              allTracks.push({ id: vid, title, author, status: 'ok' });
+            }
+          }
+
+          nextPageToken = data.nextPageToken || '';
+          page += 1;
+        } while (nextPageToken && page <= 100); // 안전 상한 5,000곡
+
+        if (allTracks.length === 0) {
+          setImportStatus('api-import-status', '가져올 수 있는 공개 영상이 없습니다.', 'warning');
+        } else {
+          const added = addTracksToActivePlaylist(allTracks, true, urlInput);
+          setImportStatus('api-import-status', `성공! 전체 ${allTracks.length}곡 중 새로운 ${added}곡을 추가했습니다.`, 'success');
+          setTimeout(() => closeImportModal(), 1200);
+        }
+      } catch (err) {
+        setImportStatus('api-import-status', `API 오류: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 8. UI 렌더링 함수들
+    // ---------------------------------------------------------
+
+    function renderAll() {
+      renderPlaylistSelect();
+      updateNowPlayingUI();
+      updateDashboardUI();
+      renderQueue();
+      applySettingsUI();
+    }
+
+    function renderPlaylistSelect() {
+      const sel = document.getElementById('playlist-select');
+      sel.innerHTML = appState.playlists.map(p => `
+        <option value="${escapeHtml(p.id)}" ${p.id === appState.activePlaylistId ? 'selected' : ''}>
+          ${escapeHtml(p.name)} (${p.tracks.length}곡)
+        </option>
+      `).join('');
+    }
+
+    function updatePlayPauseIcon() {
+      document.getElementById('icon-play').classList.toggle('hidden', isPlaying);
+      document.getElementById('icon-pause').classList.toggle('hidden', !isPlaying);
+    }
+
+    function updateNowPlayingUI() {
+      const pl = getActivePlaylist();
+      const emptyOverlay = document.getElementById('player-empty-overlay');
+      const titleEl = document.getElementById('now-playing-title');
+      const authorEl = document.getElementById('now-playing-author');
+      const ytLinkEl = document.getElementById('now-playing-yt-link');
+      const roundBadge = document.getElementById('round-badge');
+      const posBadge = document.getElementById('position-badge');
+
+      if (!pl || pl.deck.length === 0) {
+        emptyOverlay.classList.remove('hidden');
+        titleEl.textContent = '재생 중인 곡 없음';
+        authorEl.textContent = '재생목록을 추가하고 완전 무작위 셔플을 시작하세요';
+        ytLinkEl.classList.add('hidden');
+        roundBadge.textContent = '대기 중';
+        posBadge.textContent = '0 / 0 곡';
+        return;
+      }
+
+      emptyOverlay.classList.add('hidden');
+      const currentId = pl.deck[pl.cursor];
+      const track = pl.tracks.find(t => t.id === currentId);
+
+      titleEl.textContent = track ? track.title : `YouTube 영상 (${currentId})`;
+      authorEl.textContent = (track && track.author) ? track.author : 'YouTube';
+      ytLinkEl.href = `https://www.youtube.com/watch?v=${currentId}`;
+      ytLinkEl.classList.remove('hidden');
+
+      if (pl.shuffleMode) {
+        roundBadge.textContent = `${pl.round}회차 셔플 ON`;
+        roundBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      } else {
+        roundBadge.textContent = `${pl.round}회차 · 원래 순서`;
+        roundBadge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-300 border border-zinc-700';
+      }
+      posBadge.textContent = `${pl.cursor + 1} / ${pl.deck.length} 번째 곡`;
+    }
+
+    function updateDashboardUI() {
+      const pl = getActivePlaylist();
+      const total = pl ? pl.deck.length : 0;
+      const played = total > 0 ? pl.cursor : 0;
+      const remaining = total > 0 ? Math.max(0, total - pl.cursor - 1) : 0;
+      const percent = total > 0 ? Math.round(((pl.cursor + 1) / total) * 100) : 0;
+      const isShuffled = Boolean(pl && pl.shuffleMode);
+
+      document.getElementById('stat-played').textContent = played;
+      document.getElementById('stat-remaining').textContent = remaining;
+      document.getElementById('stat-total').textContent = total;
+      document.getElementById('shuffle-percent').textContent = `${percent}% 진행`;
+      document.getElementById('shuffle-progress-bar').style.width = `${percent}%`;
+
+      // 플레이어 우측 셔플 토글 버튼 상태 갱신
+      const playerToggleBtn = document.getElementById('btn-toggle-shuffle');
+      const playerToggleLabel = document.getElementById('btn-toggle-shuffle-label');
+      if (isShuffled) {
+        playerToggleBtn.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold shadow-sm shadow-emerald-500/10 transition';
+        playerToggleLabel.textContent = '셔플 켜짐';
+      } else {
+        playerToggleBtn.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700/70 text-xs font-semibold transition';
+        playerToggleLabel.textContent = '셔플 꺼짐';
+      }
+
+      // 대시보드 모드 헤더 & 메인 토글 버튼 갱신
+      const statusDot = document.getElementById('deck-status-dot');
+      const modeTitle = document.getElementById('deck-mode-title');
+      const dashToggleBtn = document.getElementById('btn-dashboard-toggle-shuffle');
+      const dashToggleLabel = document.getElementById('btn-dashboard-toggle-label');
+
+      if (isShuffled) {
+        statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+        modeTitle.textContent = '완전 무작위 셔플 ON (중복 ZERO)';
+        dashToggleBtn.className = 'w-full py-2.5 px-4 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 active:scale-[0.99] text-emerald-200 text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2';
+        dashToggleLabel.textContent = '셔플 끄기 (원래 순서로 돌아가기)';
+      } else {
+        statusDot.className = 'w-2 h-2 rounded-full bg-zinc-400';
+        modeTitle.textContent = '순차 재생 모드 (원래 순서)';
+        dashToggleBtn.className = 'w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white text-xs sm:text-sm font-bold shadow-lg shadow-indigo-600/20 transition flex items-center justify-center gap-2';
+        dashToggleLabel.textContent = '셔플 켜기 (완전 무작위 섞기)';
+      }
+
+      // 연결된 원본 재생목록 URL 표시 바
+      const linkedBar = document.getElementById('linked-url-bar');
+      const linkedText = document.getElementById('linked-url-text');
+      if (pl && pl.sourceUrl) {
+        linkedBar.classList.remove('hidden');
+        linkedBar.classList.add('flex');
+        linkedText.textContent = pl.sourceUrl;
+      } else {
+        linkedBar.classList.add('hidden');
+        linkedBar.classList.remove('flex');
+      }
+    }
+
+    function renderQueue() {
+      const container = document.getElementById('queue-list');
+      const pl = getActivePlaylist();
+
+      if (!pl || pl.deck.length === 0) {
+        container.innerHTML = `
+          <div class="flex-1 flex flex-col items-center justify-center text-center py-12 px-4 gap-4">
+            <div class="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+              </svg>
+            </div>
+            <div>
+              <h4 class="text-base font-bold text-white mb-1">재생목록이 비어 있습니다</h4>
+              <p class="text-xs sm:text-sm text-zinc-400 max-w-sm leading-relaxed">
+                유튜브 재생목록 링크를 붙여넣으면 <strong>원래 순서대로</strong> 불러오며, 원할 때 <strong>셔플 버튼</strong>을 눌러 중복 없는 완전 무작위 재생을 즐길 수 있습니다. 진행상황은 자동 저장됩니다.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              <button onclick="openImportModal()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold shadow-lg shadow-indigo-600/25 transition">
+                + 내 유튜브 재생목록 가져오기
+              </button>
+              <button onclick="loadSamplePlaylist()" class="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-sm font-medium transition">
+                🎮 게임 브금 예시 6곡 체험하기
+              </button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const trackMap = getTrackMap(pl);
+      const q = searchQuery.trim().toLowerCase();
+
+      const items = [];
+      for (let i = 0; i < pl.deck.length; i++) {
+        const id = pl.deck[i];
+        const track = trackMap.get(id) || { id, title: `YouTube 영상 (${id})`, author: '', status: 'ok' };
+        const isCurrent = i === pl.cursor;
+        const isPlayed = i < pl.cursor;
+        const isError = track.status === 'error';
+
+        // 필터 적용
+        if (currentFilter === 'upcoming' && (isPlayed || isCurrent)) continue;
+        if (currentFilter === 'played' && !isPlayed) continue;
+        if (currentFilter === 'error' && !isError) continue;
+
+        // 검색어 적용
+        if (q) {
+          const hay = `${track.title} ${track.author} ${track.id}`.toLowerCase();
+          if (!hay.includes(q)) continue;
+        }
+
+        items.push({ index: i, track, isCurrent, isPlayed, isError });
+      }
+
+      if (items.length === 0) {
+        container.innerHTML = `
+          <div class="flex-1 flex flex-col items-center justify-center py-12 text-zinc-500 text-sm">
+            조건에 맞는 노래가 없습니다.
+          </div>
+        `;
+        return;
+      }
+
+      // 대용량 리스트에서도 쾌적하게 렌더링
+      const html = items.map(({ index, track, isCurrent, isPlayed, isError }) => {
+        const rowBg = isCurrent
+          ? 'bg-indigo-500/15 border-indigo-500/50 shadow-md shadow-indigo-500/10'
+          : isError
+            ? 'bg-rose-950/20 border-rose-900/40 opacity-75 hover:opacity-100'
+            : isPlayed
+              ? 'bg-zinc-950/40 border-zinc-800/50 opacity-60 hover:opacity-100 hover:bg-zinc-800/40'
+              : 'bg-zinc-950/70 border-zinc-800/80 hover:bg-zinc-800/60';
+
+        const statusBadge = isCurrent
+          ? `<span class="inline-flex items-end gap-0.5 h-3.5 px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 shrink-0" title="현재 재생 중">
+               <span class="w-0.5 bg-indigo-400 rounded-full animate-eq-1"></span>
+               <span class="w-0.5 bg-emerald-400 rounded-full animate-eq-2"></span>
+               <span class="w-0.5 bg-indigo-400 rounded-full animate-eq-3"></span>
+             </span>`
+          : isError
+            ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 shrink-0">스킵됨</span>`
+            : isPlayed
+              ? `<span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 shrink-0">완료</span>`
+              : `<span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 shrink-0">대기</span>`;
+
+        return `
+          <div ${isCurrent ? 'id="current-queue-item"' : ''} class="group flex items-center gap-3 p-2 rounded-xl border transition ${rowBg}">
+            <!-- 순서 번호 -->
+            <span class="w-7 text-center text-xs font-mono shrink-0 ${isCurrent ? 'text-indigo-300 font-bold' : 'text-zinc-500'}">
+              ${index + 1}
+            </span>
+
+            <!-- 썸네일 & 클릭 재생 영역 -->
+            <button onclick="playDeckIndex(${index})" class="flex items-center gap-3 flex-1 min-w-0 text-left">
+              <div class="relative w-14 h-9 rounded-lg overflow-hidden bg-zinc-900 shrink-0 border border-zinc-800">
+                <img src="https://i.ytimg.com/vi/${track.id}/mqdefault.jpg"
+                     onerror="this.onerror=null;this.src='https://placehold.co/160x90/18181b/a1a1aa?text=MUSIC';"
+                     alt=""
+                     loading="lazy"
+                     class="w-full h-full object-cover" />
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <p class="text-xs sm:text-sm font-semibold truncate ${isCurrent ? 'text-white' : 'text-zinc-200'}">
+                    ${escapeHtml(track.title)}
+                  </p>
+                  ${statusBadge}
+                </div>
+                <p class="text-[11px] text-zinc-500 truncate mt-0.5">
+                  ${escapeHtml(track.author || track.id)}
+                </p>
+              </div>
+            </button>
+
+            <!-- 곡별 액션 버튼 (다음 곡 예약 / 삭제) -->
+            <div class="flex items-center gap-1 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
+              ${!isCurrent ? `
+                <button onclick="queueAsNext(${index})" title="바로 다음 곡으로 예약" class="p-2 rounded-lg hover:bg-indigo-500/20 text-zinc-400 hover:text-indigo-300 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
+                  </svg>
+                </button>
+              ` : ''}
+              <button onclick="removeTrackById('${track.id}')" title="재생목록에서 삭제" class="p-2 rounded-lg hover:bg-rose-500/20 text-zinc-500 hover:text-rose-400 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = html;
+    }
+
+    function applySettingsUI() {
+      document.getElementById('volume-slider').value = appState.settings.volume;
+      document.getElementById('chk-auto-skip').checked = appState.settings.autoSkipErrors;
+      document.getElementById('input-yt-api-key').value = appState.settings.apiKey || '';
+
+      document.getElementById('icon-vol-on').classList.toggle('hidden', appState.settings.muted);
+      document.getElementById('icon-vol-off').classList.toggle('hidden', !appState.settings.muted);
+
+      const wrapper = document.getElementById('video-wrapper');
+      const label = document.getElementById('video-mode-label');
+      if (appState.settings.compactVideo) {
+        wrapper.classList.remove('aspect-video');
+        wrapper.classList.add('h-28');
+        label.textContent = '큰 화면';
+      } else {
+        wrapper.classList.add('aspect-video');
+        wrapper.classList.remove('h-28');
+        label.textContent = '미니 화면';
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 9. 모달 & 이벤트 바인딩
+    // ---------------------------------------------------------
+
+    function openImportModal(defaultTab = 'url') {
+      const modal = document.getElementById('import-modal');
+      const pl = getActivePlaylist();
+      if (pl && pl.sourceUrl) {
+        const urlInput = document.getElementById('input-playlist-url');
+        if (urlInput && !urlInput.value) urlInput.value = pl.sourceUrl;
+      }
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      switchImportTab(defaultTab);
+    }
+
+    function closeImportModal() {
+      const modal = document.getElementById('import-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function switchImportTab(tabName) {
+      document.querySelectorAll('.import-tab-btn').forEach(btn => {
+        const active = btn.dataset.importTab === tabName;
+        btn.className = active
+          ? 'import-tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-indigo-500 text-indigo-300 bg-zinc-900 whitespace-nowrap transition'
+          : 'import-tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 whitespace-nowrap transition';
+      });
+      document.querySelectorAll('.import-panel').forEach(p => p.classList.add('hidden'));
+      const activePanel = document.getElementById(`import-panel-${tabName}`);
+      if (activePanel) activePanel.classList.remove('hidden');
+    }
+
+    function loadSamplePlaylist() {
+      addTracksToActivePlaylist(SAMPLE_TRACKS, true);
+    }
+
+    function bindEvents() {
+      // 재생목록 전환 (전환 전 현재 재생 시간 저장)
+      document.getElementById('playlist-select').addEventListener('change', (e) => {
+        captureCurrentPlaybackTime();
+        appState.activePlaylistId = e.target.value;
+        consecutiveErrors = 0;
+        saveState();
+        renderAll();
+        loadCurrentTrack(false);
+      });
+
+      // 새 재생목록 생성
+      document.getElementById('btn-new-playlist').addEventListener('click', async () => {
+        const name = await openDialog({
+          title: '새 재생목록 만들기',
+          message: '게임이나 상황에 맞는 새 재생목록 이름을 입력하세요.',
+          showInput: true,
+          defaultValue: `게임 브금 #${appState.playlists.length + 1}`,
+          confirmText: '만들기'
+        });
+        if (!name) return;
+        const pl = createPlaylistObject(name);
+        appState.playlists.push(pl);
+        appState.activePlaylistId = pl.id;
+        saveState();
+        renderAll();
+        loadCurrentTrack(false);
+        showToast(`'${name}' 재생목록을 만들었습니다.`, 'success');
+      });
+
+      // 재생목록 이름 변경
+      document.getElementById('btn-rename-playlist').addEventListener('click', async () => {
+        const pl = getActivePlaylist();
+        const name = await openDialog({
+          title: '재생목록 이름 변경',
+          message: '새로운 이름을 입력하세요.',
+          showInput: true,
+          defaultValue: pl.name,
+          confirmText: '변경'
+        });
+        if (!name) return;
+        pl.name = name;
+        saveState();
+        renderPlaylistSelect();
+        showToast('재생목록 이름이 변경되었습니다.', 'success');
+      });
+
+      // 재생목록 삭제
+      document.getElementById('btn-delete-playlist').addEventListener('click', async () => {
+        if (appState.playlists.length <= 1) {
+          showToast('최소 1개의 재생목록은 유지해야 합니다. 곡만 지우려면 [목록 비우기]를 이용하세요.', 'warning');
+          return;
+        }
+        const pl = getActivePlaylist();
+        const ok = await openDialog({
+          title: '재생목록 삭제',
+          message: `'${pl.name}' 재생목록(${pl.tracks.length}곡)을 정말 삭제할까요?`,
+          confirmText: '삭제',
+          danger: true
+        });
+        if (!ok) return;
+        appState.playlists = appState.playlists.filter(p => p.id !== pl.id);
+        appState.activePlaylistId = appState.playlists[0].id;
+        deletePlaylistFromCloud(pl.id);
+        saveState();
+        renderAll();
+        loadCurrentTrack(false);
+        showToast('재생목록이 삭제되었습니다.', 'info');
+      });
+
+      // 현재 목록 비우기
+      document.getElementById('btn-clear-tracks').addEventListener('click', async () => {
+        const pl = getActivePlaylist();
+        if (!pl || pl.tracks.length === 0) return;
+        const ok = await openDialog({
+          title: '목록 비우기',
+          message: `'${pl.name}'에 있는 ${pl.tracks.length}곡을 모두 삭제할까요?`,
+          confirmText: '모두 비우기',
+          danger: true
+        });
+        if (!ok) return;
+        pl.tracks = [];
+        pl.deck = [];
+        pl.cursor = 0;
+        pl.round = 1;
+        pl.currentTime = 0;
+        pl.sourceUrl = '';
+        saveState();
+        renderAll();
+        loadCurrentTrack(false, 0);
+        showToast('재생목록을 비웠습니다.', 'info');
+      });
+
+      // 재생 / 일시정지 / 이전 / 다음
+      document.getElementById('btn-play-pause').addEventListener('click', togglePlayPause);
+      document.getElementById('btn-prev').addEventListener('click', prevTrack);
+      document.getElementById('btn-next').addEventListener('click', () => {
+        consecutiveErrors = 0;
+        nextTrack(true);
+      });
+
+      // 셔플 ON/OFF 토글 & 재셔플 버튼들
+      document.getElementById('btn-toggle-shuffle').addEventListener('click', toggleShuffleMode);
+      document.getElementById('btn-dashboard-toggle-shuffle').addEventListener('click', toggleShuffleMode);
+      document.getElementById('btn-reshuffle-remaining').addEventListener('click', reshuffleRemaining);
+      document.getElementById('btn-full-reshuffle').addEventListener('click', fullReshuffle);
+
+      // 연결된 원본 재생목록 링크 빠른 동기화
+      document.getElementById('btn-sync-linked-url').addEventListener('click', () => {
+        const pl = getActivePlaylist();
+        if (pl && pl.sourceUrl) {
+          fetchPlaylistViaIframe(pl.sourceUrl);
+        }
+      });
+
+      // 볼륨 & 음소거
+      document.getElementById('volume-slider').addEventListener('input', (e) => {
+        const vol = Number(e.target.value);
+        appState.settings.volume = vol;
+        appState.settings.muted = vol === 0;
+        if (mainPlayerReady && mainPlayer) {
+          mainPlayer.unMute();
+          mainPlayer.setVolume(vol);
+        }
+        applySettingsUI();
+        saveState();
+      });
+
+      document.getElementById('btn-mute').addEventListener('click', toggleMute);
+
+      // 시크바 조작
+      const seekBar = document.getElementById('seek-bar');
+      seekBar.addEventListener('mousedown', () => { isSeeking = true; });
+      seekBar.addEventListener('touchstart', () => { isSeeking = true; }, { passive: true });
+      seekBar.addEventListener('change', (e) => {
+        isSeeking = false;
+        if (mainPlayerReady && mainPlayer && typeof mainPlayer.getDuration === 'function') {
+          const dur = mainPlayer.getDuration();
+          if (dur > 0) {
+            const targetSec = (Number(e.target.value) / 100) * dur;
+            mainPlayer.seekTo(targetSec, true);
+            const pl = getActivePlaylist();
+            if (pl) {
+              pl.currentTime = Math.floor(targetSec);
+              saveState();
+            }
+          }
+        }
+      });
+
+      // 미니 영상 모드 토글
+      document.getElementById('btn-toggle-video').addEventListener('click', () => {
+        appState.settings.compactVideo = !appState.settings.compactVideo;
+        applySettingsUI();
+        saveState();
+      });
+
+      // 오류 자동 스킵 토글
+      document.getElementById('chk-auto-skip').addEventListener('change', (e) => {
+        appState.settings.autoSkipErrors = e.target.checked;
+        saveState();
+      });
+
+      // 검색 및 필터
+      document.getElementById('queue-search').addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        renderQueue();
+      });
+
+      document.querySelectorAll('.filter-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          currentFilter = btn.dataset.filter;
+          document.querySelectorAll('.filter-tab').forEach(b => {
+            const active = b.dataset.filter === currentFilter;
+            b.className = active
+              ? 'filter-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition'
+              : 'filter-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-800/80 text-zinc-400 hover:text-zinc-200 transition';
+          });
+          renderQueue();
+        });
+      });
+
+      // 현재 곡 위치로 스크롤
+      document.getElementById('btn-scroll-current').addEventListener('click', () => {
+        if (currentFilter !== 'all' || searchQuery) {
+          currentFilter = 'all';
+          searchQuery = '';
+          document.getElementById('queue-search').value = '';
+          document.querySelectorAll('.filter-tab').forEach(b => {
+            const active = b.dataset.filter === 'all';
+            b.className = active
+              ? 'filter-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition'
+              : 'filter-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-800/80 text-zinc-400 hover:text-zinc-200 transition';
+          });
+          renderQueue();
+        }
+        const el = document.getElementById('current-queue-item');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+
+      // 가져오기 모달 이벤트
+      document.getElementById('btn-open-import').addEventListener('click', () => openImportModal('url'));
+      document.getElementById('btn-close-import').addEventListener('click', closeImportModal);
+      document.getElementById('import-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'import-modal') closeImportModal();
+      });
+      document.querySelectorAll('.import-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchImportTab(btn.dataset.importTab));
+      });
+
+      // 탭 1: 재생목록 URL 불러오기
+      document.getElementById('btn-fetch-playlist-url').addEventListener('click', () => fetchPlaylistViaIframe());
+      document.getElementById('input-playlist-url').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') fetchPlaylistViaIframe();
+      });
+
+      // 탭 2: 대량 텍스트/JSON 붙여넣기
+      const bulkInput = document.getElementById('input-bulk-text');
+      bulkInput.addEventListener('input', () => {
+        const parsed = parseBulkTracks(bulkInput.value);
+        document.getElementById('bulk-detect-count').textContent = `감지된 영상: ${parsed.length}개`;
+      });
+      document.getElementById('btn-import-bulk').addEventListener('click', () => {
+        const parsed = parseBulkTracks(bulkInput.value);
+        if (parsed.length === 0) {
+          showToast('유튜브 링크 또는 유효한 JSON 데이터를 찾을 수 없습니다.', 'error');
+          return;
+        }
+        const added = addTracksToActivePlaylist(parsed);
+        if (added > 0) {
+          bulkInput.value = '';
+          document.getElementById('bulk-detect-count').textContent = '감지된 영상: 0개';
+          closeImportModal();
+        }
+      });
+
+      // 탭 3: 추출 스크립트 복사
+      document.getElementById('btn-copy-snippet').addEventListener('click', () => {
+        const code = document.getElementById('extractor-snippet').textContent;
+        const ok = copyTextToClipboard(code);
+        showToast(ok ? '추출 코드가 복사되었습니다! 유튜브 콘솔(F12)에 붙여넣으세요.' : '코드를 직접 드래그해서 복사해주세요.', ok ? 'success' : 'warning');
+      });
+      document.getElementById('btn-goto-bulk-tab').addEventListener('click', () => {
+        switchImportTab('bulk');
+        document.getElementById('input-bulk-text').focus();
+      });
+
+      // 탭 4: API 키로 불러오기
+      document.getElementById('btn-fetch-via-api').addEventListener('click', fetchPlaylistViaApi);
+
+      // 백업 / 복원 모달
+      const backupModal = document.getElementById('backup-modal');
+      document.getElementById('btn-open-backup').addEventListener('click', () => {
+        backupModal.classList.remove('hidden');
+        backupModal.classList.add('flex');
+      });
+      document.getElementById('btn-close-backup').addEventListener('click', () => {
+        backupModal.classList.add('hidden');
+        backupModal.classList.remove('flex');
+      });
+      backupModal.addEventListener('click', (e) => {
+        if (e.target.id === 'backup-modal') {
+          backupModal.classList.add('hidden');
+          backupModal.classList.remove('flex');
+        }
+      });
+
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const exportObj = {
+          exportedAt: new Date().toISOString(),
+          playlists: appState.playlists,
+          activePlaylistId: appState.activePlaylistId
+        };
+        const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `trueshuffle_backup_${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('재생목록 백업 파일을 다운로드했습니다.', 'success');
+      });
+
+      document.getElementById('input-restore-file').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(reader.result);
+            if (!data || !Array.isArray(data.playlists) || data.playlists.length === 0) {
+              throw new Error('올바른 TrueShuffle 백업 파일이 아닙니다.');
+            }
+            const oldIds = appState.playlists.map(p => p.id);
+            const newIdSet = new Set(data.playlists.map(p => p.id));
+            oldIds.forEach(oldId => {
+              if (!newIdSet.has(oldId)) deletePlaylistFromCloud(oldId);
+            });
+            appState.playlists = data.playlists;
+            appState.activePlaylistId = data.activePlaylistId || data.playlists[0].id;
+            appState.playlists.forEach(syncPlaylistDeck);
+            saveState('ALL');
+            renderAll();
+            loadCurrentTrack(false);
+            backupModal.classList.add('hidden');
+            backupModal.classList.remove('flex');
+            showToast(`총 ${appState.playlists.length}개의 재생목록을 성공적으로 복원했습니다!`, 'success');
+          } catch (err) {
+            showToast(`복원 실패: ${err.message}`, 'error');
+          } finally {
+            e.target.value = '';
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      // 키보드 단축키 (입력창에 포커스가 없을 때만 동작)
+      document.addEventListener('keydown', (e) => {
+        const tag = (e.target?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayPause();
+        } else if (e.key === 'n' || e.key === 'N' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          nextTrack(true);
+        } else if (e.key === 'p' || e.key === 'P' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          prevTrack();
+        } else if (e.key === 'm' || e.key === 'M') {
+          toggleMute();
+        } else if (e.key === 's' || e.key === 'S') {
+          toggleShuffleMode();
+        }
+      });
+
+      // 창을 닫거나 탭을 이동할 때 정확한 현재 재생 시간까지 즉시 저장
+      const persistNow = () => {
+        captureCurrentPlaybackTime();
+        saveState();
+      };
+      window.addEventListener('beforeunload', persistNow);
+      window.addEventListener('pagehide', persistNow);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') persistNow();
+      });
+    }
+
+    function togglePlayPause() {
+      const pl = getActivePlaylist();
+      if (!pl || pl.deck.length === 0) {
+        showToast('먼저 재생목록에 노래를 추가해주세요.', 'info');
+        return;
+      }
+      if (!mainPlayerReady || !mainPlayer) return;
+      try {
+        const state = mainPlayer.getPlayerState();
+        if (state === YT.PlayerState.PLAYING) {
+          mainPlayer.pauseVideo();
+        } else {
+          mainPlayer.playVideo();
+        }
+      } catch (e) {}
+    }
+
+    function toggleMute() {
+      appState.settings.muted = !appState.settings.muted;
+      if (mainPlayerReady && mainPlayer) {
+        if (appState.settings.muted) mainPlayer.mute();
+        else {
+          mainPlayer.unMute();
+          mainPlayer.setVolume(appState.settings.volume || 50);
+        }
+      }
+      applySettingsUI();
+      saveState();
+    }
+
+    // ---------------------------------------------------------
+    // 10. 앱 부트스트랩 및 YouTube API 스크립트 로드
+    // ---------------------------------------------------------
+
+    // 인라인 HTML 버튼(onclick)과 전역에서 접근할 수 있도록 함수 노출
+    window.openImportModal = openImportModal;
+    window.loadSamplePlaylist = loadSamplePlaylist;
+    window.playDeckIndex = playDeckIndex;
+    window.queueAsNext = queueAsNext;
+    window.removeTrackById = removeTrackById;
+
+    async function bootstrapApp() {
+      // 클라우드 데이터 로드 중 로딩 화면 표시
+      const queueListEl = document.getElementById('queue-list');
+      if (queueListEl) {
+        queueListEl.innerHTML = `
+          <div class="flex-1 flex flex-col items-center justify-center py-16 text-zinc-400 gap-3">
+            <svg class="w-7 h-7 animate-spin text-indigo-400" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+            </svg>
+            <p class="text-sm font-medium">저장된 재생목록을 불러오는 중...</p>
+          </div>
+        `;
+      }
+
+      bindEvents();
+
+      // YouTube IFrame API 비동기 로드 시작
+      if (window.YT && window.YT.Player) {
+        window.onYouTubeIframeAPIReady();
+      } else {
+        const tag = document.createElement('script');
+        tag.src = 'https://www.youtube.com/iframe_api';
+        tag.async = true;
+        document.head.appendChild(tag);
+      }
+
+      // 클라우드 / 브라우저 저장소 연결 및 기존 데이터 복원
+      await initCloudStorage();
+      await loadStateFromCloud();
+
+      renderAll();
+      restoreInitialTrackIfReady();
+      enrichMissingMetadata();
+
+      const dismissBannerBtn = document.getElementById('btn-dismiss-host-banner');
+      if (dismissBannerBtn) {
+        dismissBannerBtn.addEventListener('click', () => {
+          document.getElementById('ephemeral-host-banner')?.classList.add('hidden');
+        });
+      }
+
+      if (!cloudReady && isEphemeralEmbedHost()) {
+        document.getElementById('ephemeral-host-banner')?.classList.remove('hidden');
+        setAutosaveStatus('ephemeral');
+      } else if (!cloudReady && !browserDbReady && !localStorageReady) {
+        showToast('현재 브라우저/임베드 환경에서 자동 저장이 제한되어 있습니다. 우측 상단 백업 버튼을 사용하세요.', 'warning');
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootstrapApp);
+    } else {
+      bootstrapApp();
+    }
+  </script>
+</body>
+</html>
